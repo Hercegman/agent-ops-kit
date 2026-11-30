@@ -27,16 +27,14 @@ Read this first on any machine. Update it at the end of every work session.
 
 Things an agent cannot do or decide:
 
-1. Decline once in the confirmation dialog (`claude` in the repo, ask for an
-   OPS ticket, decline). The accept path is verified, see below.
-2. API keys for the framework examples with a real model
+1. API keys for the framework examples with a real model
    (`ANTHROPIC_API_KEY` or `GOOGLE_API_KEY`), then run the two commands in
    `examples/README.md`. Phase 6 is done when one scenario passes there.
-3. A personal free Jira Cloud site and an API token in `.env`, then
+2. A personal free Jira Cloud site and an API token in `.env`, then
    `AOK_TRACKER=jira uv run aok ticket list`. Never an employer site.
-4. 20 hand-labelled tickets for the LLM judge (Phase 5, not started).
-5. The 2 minute demo GIF for the README (Phase 7).
-6. The decision to go public: `gh repo edit --visibility public
+3. 20 hand-labelled tickets for the LLM judge (Phase 5, not started).
+4. The 2 minute demo GIF for the README (Phase 7).
+5. The decision to go public: `gh repo edit --visibility public
    --accept-visibility-change-consequences`. See the release check below.
 
 ## Release check (2026-11-30)
@@ -63,8 +61,6 @@ written for this repo (Kestrel Cycles is invented), but Roko should skim
 
 ## Known gaps
 
-- Human confirmation through elicitation: accept and cancel were seen with
-  real Claude Code. Decline is covered only by in-process tests.
 - LangGraph and ADK examples: tool loading and a scripted run (stub model)
   work and are tested with `make test-examples`. No run with a real model.
 - Jira Cloud adapter: tested only against the mock server in this repo. The
@@ -93,7 +89,13 @@ shop-db-1. Audit log, in order:
 
 - 27 seconds passed between propose and create: the server's dialog was
   answered by the human, not by the agent.
-- Decline was not tried in this session.
+- Decline, second session: `propose_ticket` was first denied by
+  `tracker.ticket_format` (6 DoD items, the policy allows 2 to 5), the agent
+  fixed it and proposed again, the human declined, audit line `create_ticket`
+  with `status: declined`, `confirmed_by: human`. `aok ticket list` shows no
+  new ticket.
+- Finding: declined and cancelled audit lines had an empty target. They now
+  carry the project or ticket key.
 - Finding: the working vault `.aok/vault` was an old copy whose Webshop hub
   still named SHOP as the tracker project. `make demo-vault` never refreshes
   an existing copy. Added `make demo-reset`.

@@ -259,16 +259,25 @@ class Service:
             return None
         return pending.preview
 
+    @staticmethod
+    def _target_of(pending: PendingWrite | None) -> str:
+        """Project or ticket key of a pending write, for the audit line."""
+        if pending is None:
+            return ""
+        return str(pending.payload.get("project") or pending.payload.get("key") or "")
+
     def confirmation_cancelled(self, token: str) -> None:
         """The human closed the question without answering. The token stays open."""
         pending = self._state.get_token(token)
-        with self._audited(pending.kind if pending else "cancel", {"token": token}, "") as entry:
+        tool = pending.kind if pending else "cancel"
+        with self._audited(tool, {"token": token}, self._target_of(pending)) as entry:
             entry.update(decision="confirm", status="cancelled")
 
     def decline(self, token: str) -> None:
         """The human said no. The token is closed for good."""
         pending = self._state.get_token(token)
-        with self._audited(pending.kind if pending else "decline", {"token": token}, "") as entry:
+        tool = pending.kind if pending else "decline"
+        with self._audited(tool, {"token": token}, self._target_of(pending)) as entry:
             self._state.close_token(token, "declined")
             entry.update(decision="confirm", status="declined", confirmed_by="human")
 

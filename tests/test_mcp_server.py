@@ -220,8 +220,8 @@ async def test_human_declines(server, service, tracker, mode, human, code, token
         again = await client.call_tool("create_ticket", {"token": token})
         assert again.is_error and f"ERROR [{token_after}]" in text_of(again)
     assert tracker.search(text="Disk alert") == []
-    statuses = [e["status"] for e in service.audit.entries if e["tool"] == "create_ticket"]
-    assert "declined" in statuses
+    declined = [e for e in service.audit.entries if e["status"] == "declined"]
+    assert [(e["tool"], e["target"]) for e in declined] == [("create_ticket", "OPS")]
 
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
@@ -240,7 +240,8 @@ async def test_cancel_is_audited(server, service):
     async with Client(server, elicitation_callback=Human(action="cancel")) as client:
         token = (await client.call_tool("propose_ticket", TICKET)).structured_content["token"]
         await client.call_tool("create_ticket", {"token": token})
-    assert audit_of(service, "create_ticket")["status"] == "cancelled"
+    entry = audit_of(service, "create_ticket")
+    assert (entry["status"], entry["target"]) == ("cancelled", "OPS")
 
 
 async def test_confirm_via_chat_never_asks(service):
