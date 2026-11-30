@@ -1,4 +1,4 @@
-.PHONY: setup test test-int test-examples lint fmt demo-vault mcp mcp-http evals
+.PHONY: setup test test-int test-examples lint fmt demo-vault demo-reset mcp mcp-http evals
 
 DEMO_ENV = AOK_POLICY_FILE=examples/policy.yaml AOK_SEED_FILE=examples/seed.yaml AOK_VAULT_DIR=.aok/vault
 
@@ -26,6 +26,10 @@ fmt:
 # A working copy of the sample vault, so agents do not write into examples/.
 demo-vault:
 	@mkdir -p .aok && [ -d .aok/vault ] || cp -r examples/vault .aok/vault
+
+# Throws away the working vault and copies the sample again.
+demo-reset:
+	@rm -rf .aok/vault && mkdir -p .aok && cp -r examples/vault .aok/vault
 
 mcp: demo-vault
 	$(DEMO_ENV) uv run aok-mcp

@@ -83,6 +83,7 @@ From the repo root:
 
 ```bash
 make demo-vault      # working copy of the sample vault in .aok/vault
+make demo-reset      # throw the working copy away and copy the sample again
 R=$PWD
 claude mcp add aok \
   -e AOK_POLICY_FILE=$R/examples/policy.yaml \

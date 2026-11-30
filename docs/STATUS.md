@@ -27,8 +27,8 @@ Read this first on any machine. Update it at the end of every work session.
 
 Things an agent cannot do or decide:
 
-1. Interactive check of the confirmation dialog: `claude` in the repo,
-   `/mcp`, ask for an OPS ticket, approve and decline once each.
+1. Decline once in the confirmation dialog (`claude` in the repo, ask for an
+   OPS ticket, decline). The accept path is verified, see below.
 2. API keys for the framework examples with a real model
    (`ANTHROPIC_API_KEY` or `GOOGLE_API_KEY`), then run the two commands in
    `examples/README.md`. Phase 6 is done when one scenario passes there.
@@ -63,9 +63,8 @@ written for this repo (Kestrel Cycles is invented), but Roko should skim
 
 ## Known gaps
 
-- Human confirmation through elicitation is covered by in-process tests in
-  both protocol modes, and the cancel path was seen with real Claude Code.
-  The accept path with a real dialog needs an interactive session.
+- Human confirmation through elicitation: accept and cancel were seen with
+  real Claude Code. Decline is covered only by in-process tests.
 - LangGraph and ADK examples: tool loading and a scripted run (stub model)
   work and are tested with `make test-examples`. No run with a real model.
 - Jira Cloud adapter: tested only against the mock server in this repo. The
@@ -75,6 +74,29 @@ written for this repo (Kestrel Cycles is invented), but Roko should skim
 - Streamable HTTP has no authentication. It binds to localhost by default.
 - Evals: 3 runs per cell, two models of one vendor, no LLM judge.
 - `make test-examples` is not in CI (it downloads LangChain and ADK).
+
+## Confirmation dialog, interactive (2026-11-30)
+
+Roko, interactive Claude Code session in the repo, default
+`AOK_CONFIRM_VIA=auto`. Prompt: open an OPS ticket for a disk alert on
+shop-db-1. Audit log, in order:
+
+| Tool | Target | Decision | Result |
+|---|---|---|---|
+| `vault_hub` | Webshop | read | ok |
+| `vault_search` | Webshop | read | 2 notes |
+| `search_tickets` (2 calls) | * | read | 0 tickets |
+| `vault_note` | the 2026-11-12 disk case | read | ok |
+| `propose_ticket` | OPS | confirm | proposed |
+| `create_ticket` | OPS | allow | OPS-107, `confirmed_by: human` |
+| `vault_case_note` | Webshop | allow | created |
+
+- 27 seconds passed between propose and create: the server's dialog was
+  answered by the human, not by the agent.
+- Decline was not tried in this session.
+- Finding: the working vault `.aok/vault` was an old copy whose Webshop hub
+  still named SHOP as the tracker project. `make demo-vault` never refreshes
+  an existing copy. Added `make demo-reset`.
 
 ## Phase 5 results (2026-11-30)
 
