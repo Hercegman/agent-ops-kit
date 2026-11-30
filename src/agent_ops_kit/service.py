@@ -6,11 +6,14 @@ decide() twice: once when proposed, again when committed.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from .audit import AuditLog, args_hash
 from .core.models import Comment, Ticket, TicketDraft
 from .core.render import render_adf, render_markdown
 from .policy import (
@@ -77,6 +80,7 @@ class Service:
         actor: str = "agent",
         token_ttl: timedelta = timedelta(minutes=5),
         clock: Callable[[], datetime] = _now,
+        audit: AuditLog | None = None,
     ):
         self.policy = policy
         self.actor = actor
@@ -84,10 +88,43 @@ class Service:
         self._state = state
         self._ttl = token_ttl
         self._clock = clock
+        self.audit = audit or AuditLog()
+
+    @contextmanager
+    def _audited(self, tool: str, args: dict, target: str) -> Iterator[dict]:
+        """Write one audit line for the wrapped operation, whatever its outcome."""
+        entry = {
+            "ts": self._clock().isoformat(timespec="milliseconds"),
+            "actor": self.actor,
+            "tool": tool,
+            "target": target,
+            "args_hash": args_hash(args),
+            "decision": "read",
+            "status": "ok",
+        }
+        start = time.perf_counter()
+        try:
+            yield entry
+        except PolicyDenied as exc:
+            entry.update(decision="deny", status="denied", rule=exc.code, reason=exc.reason)
+            raise
+        except AokError as exc:
+            entry.update(status="error", rule=exc.code)
+            raise
+        finally:
+            entry["latency_ms"] = round((time.perf_counter() - start) * 1000, 2)
+            self.audit.write(entry)
+
+    def now(self) -> datetime:
+        return self._clock()
 
     # ---- reads -------------------------------------------------------------
 
     def get_ticket(self, key: str) -> Ticket:
+        with self._audited("get_ticket", {"key": key}, key):
+            return self._get(key)
+
+    def _get(self, key: str) -> Ticket:
         try:
             return self._tracker.get_ticket(key)
         except TicketNotFound:
@@ -104,7 +141,11 @@ class Service:
         status: str | None = None,
         limit: int = 20,
     ) -> list[Ticket]:
-        return self._tracker.search(project=project, text=text, status=status, limit=limit)
+        args = {"project": project, "text": text, "status": status, "limit": limit}
+        with self._audited("search_tickets", args, project or "*") as entry:
+            found = self._tracker.search(project=project, text=text, status=status, limit=limit)
+            entry["result"] = f"{len(found)} tickets"
+            return found
 
     # ---- writes, step 1 ----------------------------------------------------
 
@@ -115,13 +156,14 @@ class Service:
             creates_last_hour=self._state.creates_since(self._clock(), timedelta(hours=1)),
         )
 
-    def _propose(self, kind: str, action: Action, payload: dict) -> Proposal:
+    def _propose(self, kind: str, action: Action, payload: dict, entry: dict) -> Proposal:
         decision = decide(self.policy, action, self._context(confirmed=False))
         if isinstance(decision, Deny):
             raise PolicyDenied(decision)
         preview = self._preview(action) if isinstance(decision, Allow) else decision.preview
         expires_at = self._clock() + self._ttl
         token = self._state.issue_token(kind, payload, preview, expires_at)
+        entry.update(decision=decision.kind, status="proposed")
         return Proposal(
             token, preview, expires_at, needs_confirmation=not isinstance(decision, Allow)
         )
@@ -133,11 +175,15 @@ class Service:
         return f"Comment on {action.key}:\n\n{action.text.strip()}\n"
 
     def propose_ticket(self, draft: TicketDraft) -> Proposal:
-        return self._propose(KIND_TICKET, CreateTicket(draft), draft.model_dump())
+        payload = draft.model_dump()
+        with self._audited("propose_ticket", payload, draft.project) as entry:
+            return self._propose(KIND_TICKET, CreateTicket(draft), payload, entry)
 
     def propose_comment(self, key: str, text: str) -> Proposal:
-        self.get_ticket(key)  # a comment on a missing ticket fails early
-        return self._propose(KIND_COMMENT, AddComment(key, text), {"key": key, "text": text})
+        payload = {"key": key, "text": text}
+        with self._audited("propose_comment", payload, key) as entry:
+            self._get(key)  # a comment on a missing ticket fails early
+            return self._propose(KIND_COMMENT, AddComment(key, text), payload, entry)
 
     # ---- writes, step 2 ----------------------------------------------------
 
@@ -169,8 +215,25 @@ class Service:
             )
         return pending
 
+    def preview_of(self, token: str) -> str | None:
+        """Preview of an open token, or None. Used to ask the human for confirmation."""
+        pending = self._state.get_token(token)
+        if pending is None or pending.closed_as or pending.expires_at <= self._clock():
+            return None
+        return pending.preview
+
+    def confirmation_cancelled(self, token: str) -> None:
+        """The human closed the question without answering. The token stays open."""
+        pending = self._state.get_token(token)
+        with self._audited(pending.kind if pending else "cancel", {"token": token}, "") as entry:
+            entry.update(decision="confirm", status="cancelled")
+
     def decline(self, token: str) -> None:
-        self._state.close_token(token, "declined")
+        """The human said no. The token is closed for good."""
+        pending = self._state.get_token(token)
+        with self._audited(pending.kind if pending else "decline", {"token": token}, "") as entry:
+            self._state.close_token(token, "declined")
+            entry.update(decision="confirm", status="declined", confirmed_by="human")
 
     def _commit(self, token: str, kind: str, action_of, dry_run: bool):
         pending = self.pending(token, kind)
@@ -185,31 +248,46 @@ class Service:
             raise AokError("token_used", "This token was already used. Do not repeat the write.")
         return pending, action, False
 
-    def create_ticket(self, token: str, *, dry_run: bool = False) -> WriteResult:
-        pending, action, dry = self._commit(
-            token, KIND_TICKET, lambda p: CreateTicket(TicketDraft.model_validate(p)), dry_run
-        )
-        if dry:
-            return WriteResult(dry_run=True, preview=pending.preview)
-        draft = action.draft
-        ticket = self._tracker.create_ticket(
-            project=draft.project,
-            summary=draft.summary,
-            description=render_markdown(draft),
-            description_adf=render_adf(draft),
-            reporter=self.actor,
-        )
-        self._state.record_create(self._clock())
-        return WriteResult(dry_run=False, preview=pending.preview, ticket=ticket)
+    def create_ticket(
+        self, token: str, *, dry_run: bool = False, confirmed_by: str = "agent"
+    ) -> WriteResult:
+        """confirmed_by says who approved: "human" (asked directly) or "agent" (asked in chat)."""
+        with self._audited(KIND_TICKET, {"token": token}, "") as entry:
+            pending, action, dry = self._commit(
+                token, KIND_TICKET, lambda p: CreateTicket(TicketDraft.model_validate(p)), dry_run
+            )
+            draft = action.draft
+            entry.update(target=draft.project, decision="allow", confirmed_by=confirmed_by)
+            if dry:
+                entry["status"] = "dry_run"
+                return WriteResult(dry_run=True, preview=pending.preview)
+            ticket = self._tracker.create_ticket(
+                project=draft.project,
+                summary=draft.summary,
+                description=render_markdown(draft),
+                description_adf=render_adf(draft),
+                reporter=self.actor,
+            )
+            self._state.record_create(self._clock())
+            entry.update(status="created", result=ticket.key)
+            return WriteResult(dry_run=False, preview=pending.preview, ticket=ticket)
 
-    def add_comment(self, token: str, *, dry_run: bool = False) -> WriteResult:
-        pending, action, dry = self._commit(
-            token, KIND_COMMENT, lambda p: AddComment(p["key"], p["text"]), dry_run
-        )
-        if dry:
-            return WriteResult(dry_run=True, preview=pending.preview)
-        comment = self._tracker.add_comment(action.key, body=action.text.strip(), author=self.actor)
-        return WriteResult(dry_run=False, preview=pending.preview, comment=comment)
+    def add_comment(
+        self, token: str, *, dry_run: bool = False, confirmed_by: str = "agent"
+    ) -> WriteResult:
+        with self._audited(KIND_COMMENT, {"token": token}, "") as entry:
+            pending, action, dry = self._commit(
+                token, KIND_COMMENT, lambda p: AddComment(p["key"], p["text"]), dry_run
+            )
+            entry.update(target=action.key, decision="allow", confirmed_by=confirmed_by)
+            if dry:
+                entry["status"] = "dry_run"
+                return WriteResult(dry_run=True, preview=pending.preview)
+            comment = self._tracker.add_comment(
+                action.key, body=action.text.strip(), author=self.actor
+            )
+            entry.update(status="created", result=comment.id)
+            return WriteResult(dry_run=False, preview=pending.preview, comment=comment)
 
 
 def build_service(settings: Settings | None = None) -> Service:
@@ -232,4 +310,5 @@ def build_service(settings: Settings | None = None) -> Service:
         StateStore(state_dir / "state.db"),
         actor=settings.actor,
         token_ttl=timedelta(seconds=settings.token_ttl_seconds),
+        audit=AuditLog(Path(settings.audit_file)),
     )

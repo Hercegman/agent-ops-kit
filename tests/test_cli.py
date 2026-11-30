@@ -21,6 +21,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("AOK_POLICY_FILE", str(ROOT / "examples" / "policy.yaml"))
     monkeypatch.setenv("AOK_SEED_FILE", str(ROOT / "examples" / "seed.yaml"))
     monkeypatch.setenv("AOK_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("AOK_AUDIT_FILE", str(tmp_path / "audit.jsonl"))
 
 
 def token_from(output: str) -> str:

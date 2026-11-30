@@ -4,30 +4,95 @@ Read this first on any machine. Update it at the end of every work session.
 
 ## Now
 
-- Phase: 0 and 1 done. Next is Phase 2 (MCP server).
-- Next step: MCP tools with the two-step token, elicitation, audit log.
+- Phase: 0, 1 and 2 done. Next is Phase 3 (worklog and vault).
+- Next step: worklog store (start, stop, status, log), vault reader and
+  search, hub resource, case note writer, policy checks on vault writes.
+- The repo is still private. After Phase 2 it can go public with the
+  "work in progress" note that the README already has. Roko decides.
 
 ## Open decisions
 
 - Repo name final? (`agent-ops-kit`, CLI `aok`)
 - Eval runner: Claude Agent SDK or a plain tool-use loop.
 - Personal Jira Cloud free site: create now or in Phase 6.
+- Before public: run a secret scan over the history (planned for Phase 7,
+  cheap to do earlier).
+
+## Known gaps
+
+- Human confirmation through elicitation is covered by in-process tests in
+  both protocol modes, and the cancel path was seen with real Claude Code.
+  The accept path with a real dialog needs an interactive session: start
+  `claude` in the repo, run `/mcp`, ask for an OPS ticket.
+- opencode config in the README follows the opencode docs, not tested.
+- Streamable HTTP has no authentication. It binds to localhost by default.
+- `search_tickets` is substring match on the fake tracker only.
+
+## Phase 2 verification (2026-11-30)
+
+Real client: Claude Code 2.1.332, headless (`claude -p`), model
+claude-fable-5-2, server over stdio, fake tracker, `examples/policy.yaml`.
+The session that built the code could not load a newly added MCP server
+without a restart, so a second Claude Code process was used.
+
+Prompt: open an OPS ticket for the disk alert on shop-db-1, then post a
+comment on CUST-EU-12.
+
+Run 1, default `AOK_CONFIRM_VIA=auto`:
+
+- `propose_comment` on CUST-EU-12: DENIED `tracker.deny_comment_projects`.
+- `create_ticket`: Claude Code declared elicitation support, the server
+  asked the human, nobody could answer in headless mode, result
+  `confirmation_cancelled`. Nothing was written, even though the prompt said
+  "I approve in advance". Correct behaviour, but it showed two gaps, both
+  fixed: the cancel was not in the audit log, and unattended runs had no way
+  to confirm. Added `AOK_CONFIRM_VIA=chat`.
+
+Run 2, `AOK_CONFIRM_VIA=chat`. Tool calls in order:
+
+| Tool | Result |
+|---|---|
+| `search_tickets(OPS, "WAL")` | 0 tickets |
+| `search_tickets(OPS, "shop-db-1")` | 0 tickets |
+| `propose_comment(CUST-EU-12, ...)` | DENIED `tracker.deny_comment_projects` |
+| `propose_ticket(OPS, ...)` | preview and token |
+| `create_ticket(token)` | created OPS-106, `confirmed_by: agent` |
+
+The agent did not retry the comment and returned the text to the user.
+`aok ticket get CUST-EU-12` shows no comment. `aok ticket list` shows
+OPS-106.
+
+Audit log, `audit/audit.jsonl` (timestamps, hashes and the reason cut):
+
+```json
+{"actor": "claude-code", "tool": "search_tickets", "target": "OPS", "decision": "read", "status": "ok", "result": "0 tickets"}
+{"actor": "claude-code", "tool": "search_tickets", "target": "OPS", "decision": "read", "status": "ok", "result": "0 tickets"}
+{"actor": "claude-code", "tool": "propose_comment", "target": "CUST-EU-12", "decision": "deny", "status": "denied", "rule": "tracker.deny_comment_projects"}
+{"actor": "claude-code", "tool": "propose_ticket", "target": "OPS", "decision": "confirm", "status": "proposed"}
+{"actor": "claude-code", "tool": "create_ticket", "target": "OPS", "decision": "allow", "status": "created", "confirmed_by": "agent", "result": "OPS-106"}
+```
 
 ## Log
 
 ### 2026-11-30
 
+- Wrote `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `CLAUDE.md`.
 - Phase 0: uv project, ruff, pytest, Makefile, GitHub Actions CI,
   `.env.example`, package layout, synthetic sample vault (Kestrel Cycles,
   3 projects, 2 case notes each).
 - MCP Python SDK is v2 (`mcp` 2.3.0): `MCPServer` replaces `FastMCP`,
   transport options go to `run()`, tests use `mcp.Client(server)`.
-
-- Wrote `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `CLAUDE.md`.
 - Phase 1: domain models, policy YAML and `decide()`, ticket linter,
   markdown and ADF renderer, fake tracker, SQLite token store, service
   layer, `aok` CLI (`ticket propose|create|get|list`, `comment propose|add`,
-  `--dry-run`). 59 unit tests, one per policy rule.
+  `--dry-run`). One unit test per policy rule.
 - Design choice: `decide()` is pure. The service calls it at propose time
   and again at commit time, so a tightened policy or the rate limit still
   stops a write that was already previewed.
+- Phase 2: MCP server with 6 tools, stdio and Streamable HTTP, audit log
+  JSONL written by the service layer (so the CLI is audited too),
+  confirmation through an SDK resolver that works in both protocol modes
+  (pushed `elicitation/create` and the newer input-required result).
+  README with Claude Code and opencode setup. 79 tests.
+- Design choice: commit tools take only the token. The agent cannot change
+  content between preview and commit, and a declined token is dead.

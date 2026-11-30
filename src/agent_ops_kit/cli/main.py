@@ -86,7 +86,7 @@ def ticket_create(
 ) -> None:
     """Step 2: create the proposed ticket. The policy is checked again."""
     try:
-        result = _service(ctx).create_ticket(token, dry_run=dry_run)
+        result = _service(ctx).create_ticket(token, dry_run=dry_run, confirmed_by="human")
     except AokError as exc:
         _fail(exc)
     if result.dry_run:
@@ -141,7 +141,7 @@ def comment_add(
 ) -> None:
     """Step 2: post the proposed comment."""
     try:
-        result = _service(ctx).add_comment(token, dry_run=dry_run)
+        result = _service(ctx).add_comment(token, dry_run=dry_run, confirmed_by="human")
     except AokError as exc:
         _fail(exc)
     if result.dry_run:

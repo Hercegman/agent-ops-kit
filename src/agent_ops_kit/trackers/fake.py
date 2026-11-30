@@ -23,8 +23,13 @@ class FakeTracker:
         self._path = path
         self._clock = clock
         self._tickets: dict[str, Ticket] = {}
-        if path and path.exists():
-            raw = json.loads(path.read_text(encoding="utf-8"))
+        self._load()
+
+    def _load(self) -> None:
+        # Read the file on every call: the CLI and the MCP server are separate
+        # processes and must see each other's writes.
+        if self._path and self._path.exists():
+            raw = json.loads(self._path.read_text(encoding="utf-8"))
             self._tickets = {item["key"]: Ticket.model_validate(item) for item in raw}
 
     @property
@@ -61,6 +66,7 @@ class FakeTracker:
         return f"{project}-{max(numbers, default=0) + 1}"
 
     def get_ticket(self, key: str) -> Ticket:
+        self._load()
         try:
             return self._tickets[key]
         except KeyError:
@@ -74,6 +80,7 @@ class FakeTracker:
         status: str | None = None,
         limit: int = 20,
     ) -> list[Ticket]:
+        self._load()
         needle = (text or "").lower()
         found = [
             ticket
@@ -88,6 +95,7 @@ class FakeTracker:
     def create_ticket(
         self, *, project: str, summary: str, description: str, description_adf: dict, reporter: str
     ) -> Ticket:
+        self._load()
         ticket = Ticket(
             key=self._next_key(project),
             project=project,

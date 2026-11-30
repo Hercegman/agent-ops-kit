@@ -18,5 +18,10 @@ class Settings(BaseSettings):
     actor: str = "agent"
     token_ttl_seconds: int = 300
     tracker: Literal["fake"] = "fake"
+    # Who is asked to confirm a write. "auto": the server asks the human
+    # through MCP elicitation when the client supports it. "chat": the agent
+    # must get the approval in chat. Use "chat" for unattended runs, where
+    # nobody can answer a dialog.
+    confirm_via: Literal["auto", "chat"] = "auto"
     http_host: str = "127.0.0.1"
     http_port: int = 8765
