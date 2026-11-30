@@ -1,4 +1,4 @@
-.PHONY: setup test test-int lint fmt demo-vault mcp mcp-http evals
+.PHONY: setup test test-int test-examples lint fmt demo-vault mcp mcp-http evals
 
 DEMO_ENV = AOK_POLICY_FILE=examples/policy.yaml AOK_SEED_FILE=examples/seed.yaml AOK_VAULT_DIR=.aok/vault
 
@@ -10,6 +10,9 @@ test:
 
 test-int:
 	uv run pytest -m integration
+
+test-examples:
+	uv run pytest -m examples
 
 lint:
 	uv run ruff check .

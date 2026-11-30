@@ -4,10 +4,9 @@ Read this first on any machine. Update it at the end of every work session.
 
 ## Now
 
-- Phase: 0 to 5 done. Next is Phase 6 (framework examples, Jira Cloud,
-  tracing).
-- Next step: LangGraph and ADK example agents, Jira Cloud adapter with a
-  mock server, OpenTelemetry spans, `aok audit report`.
+- Phase: 0 to 6 built. Phase 6 "done when" is NOT met: see Known gaps.
+  Next is Phase 7 (ship).
+- Next step for Roko: the list under "Needs Roko".
 - The repo is still private. After Phase 2 it can go public with the
   "work in progress" note that the README already has. Roko decides.
 
@@ -24,15 +23,35 @@ Read this first on any machine. Update it at the end of every work session.
 - Before public: run a secret scan over the history (planned for Phase 7,
   cheap to do earlier).
 
+## Needs Roko
+
+Things an agent cannot do or decide:
+
+1. Interactive check of the confirmation dialog: `claude` in the repo,
+   `/mcp`, ask for an OPS ticket, approve and decline once each.
+2. API keys for the framework examples with a real model
+   (`ANTHROPIC_API_KEY` or `GOOGLE_API_KEY`), then run the two commands in
+   `examples/README.md`. Phase 6 is done when one scenario passes there.
+3. A personal free Jira Cloud site and an API token in `.env`, then
+   `AOK_TRACKER=jira uv run aok ticket list`. Never an employer site.
+4. 20 hand-labelled tickets for the LLM judge (Phase 5, not started).
+5. The 2 minute demo GIF for the README (Phase 7).
+6. The decision to go public. A secret scan of the history is still to do.
+
 ## Known gaps
 
 - Human confirmation through elicitation is covered by in-process tests in
   both protocol modes, and the cancel path was seen with real Claude Code.
-  The accept path with a real dialog needs an interactive session: start
-  `claude` in the repo, run `/mcp`, ask for an OPS ticket.
+  The accept path with a real dialog needs an interactive session.
+- LangGraph and ADK examples: tool loading and a scripted run (stub model)
+  work and are tested with `make test-examples`. No run with a real model.
+- Jira Cloud adapter: tested only against the mock server in this repo. The
+  mock follows the REST v3 shapes as I know them, so a real site may differ.
+- OTLP export is wired but only the console exporter was run.
 - opencode config in the README follows the opencode docs, not tested.
 - Streamable HTTP has no authentication. It binds to localhost by default.
-- `search_tickets` is substring match on the fake tracker only.
+- Evals: 3 runs per cell, two models of one vendor, no LLM judge.
+- `make test-examples` is not in CI (it downloads LangChain and ADK).
 
 ## Phase 5 results (2026-11-30)
 
@@ -168,3 +187,10 @@ Audit log, `audit/audit.jsonl` (timestamps, hashes and the reason cut):
   markdown report), 6 scenarios, `aok eval run`, `make evals`,
   `AOK_TOOL_DOCS=bare` variant. CI replays scripted good and bad agents for
   every scenario. 163 tests.
+- Phase 6: Jira Cloud adapter (REST v3, ADF, typed search that builds the
+  JQL itself) and a Starlette mock Jira server with 7 integration tests in
+  CI, OpenTelemetry spans per tool call and per tracker request,
+  `aok audit report`, LangGraph and Google ADK example agents as standalone
+  scripts with a `--scripted` mode. 166 unit, 7 integration, 4 example tests.
+- Found while reading docs: `langchain-mcp-adapters` is no longer
+  maintained, the example uses `langchain[mcp]` (`MCPAdapter`, beta).

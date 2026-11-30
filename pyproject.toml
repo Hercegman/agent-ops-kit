@@ -49,5 +49,8 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["integration: needs the mock HTTP tracker server"]
-addopts = "-m 'not integration'"
+markers = [
+    "integration: runs the mock Jira server over HTTP",
+    "examples: runs the framework example scripts, downloads their packages",
+]
+addopts = "-m 'not integration and not examples'"

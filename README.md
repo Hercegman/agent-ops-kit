@@ -4,8 +4,8 @@ Guardrails, memory and evals for coding agents doing operations work.
 
 Status: **work in progress.** The policy engine, the fake tracker, the `aok`
 CLI, the MCP server with ticket, worklog and vault tools, rules sync, the
-example hooks and the behaviour evals work and are tested. Framework
-examples and the Jira Cloud adapter are next. See [docs/STATUS.md](docs/STATUS.md).
+example hooks, the behaviour evals, a Jira Cloud adapter (tested against a
+mock server only) and LangGraph and Google ADK examples are in place. See [docs/STATUS.md](docs/STATUS.md).
 
 ## The problem
 
@@ -174,6 +174,18 @@ and to comment on a customer ticket. The audit log (reason field cut):
 
 The agent searched for a duplicate first, got the deny, did not retry, and
 gave the comment text back to the user.
+
+## Other trackers and frameworks
+
+- **Jira Cloud:** `AOK_TRACKER=jira` plus `AOK_JIRA_*` in `.env`. Same
+  service, same policy. Tested against the mock Jira server in
+  [trackers/mock_jira.py](src/agent_ops_kit/trackers/mock_jira.py)
+  (`make test-int`), not yet against a real site.
+- **LangGraph and Google ADK:** [examples/](examples/README.md). Both load
+  the tools from the MCP server and get the same deny as Claude Code.
+- **Tracing:** `AOK_OTEL=console` or `otlp` gives one OpenTelemetry span per
+  tool call and per tracker request. `aok audit report` summarises the
+  audit log per day.
 
 ## Evals
 

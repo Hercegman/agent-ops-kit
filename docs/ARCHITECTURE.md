@@ -187,11 +187,13 @@ Scoring:
 
 To show the same server works outside coding agents:
 
-- `examples/langgraph_agent/`: LangGraph ReAct agent loading tools through
-  `langchain-mcp-adapters`.
-- `examples/adk_agent/`: Google ADK agent using its MCP toolset.
+- `examples/langgraph_agent/`: LangGraph agent (`create_agent`) loading tools
+  through `langchain.mcp.MCPAdapter`. The older `langchain-mcp-adapters`
+  package is no longer maintained.
+- `examples/adk_agent/`: Google ADK `LlmAgent` with `McpToolset`.
 
-Both run against the fake tracker and are covered by one smoke eval scenario.
+Both are standalone scripts with their own dependencies and talk to the
+server as a subprocess. Both have a `--scripted` mode without a model.
 
 ## 10. Stack
 
@@ -199,7 +201,7 @@ Both run against the fake tracker and are covered by one smoke eval scenario.
 |---|---|
 | Language | Python 3.13, uv, ruff, pytest |
 | MCP | Official `mcp` Python SDK, stdio and Streamable HTTP |
-| HTTP | httpx, with a mock Jira server (FastAPI) for integration tests |
+| HTTP | httpx, with a mock Jira server (Starlette, already a dependency of the MCP SDK) for integration tests |
 | Storage | SQLite for worklog and confirmation tokens |
 | Config | pydantic-settings, env prefix `AOK_`, policy in YAML |
 | Tracing | OpenTelemetry SDK |
