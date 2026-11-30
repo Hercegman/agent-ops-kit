@@ -6,6 +6,8 @@ Read this first on any machine. Update it at the end of every work session.
 
 - Phase: 0 to 6 built. Phase 6 "done when" is NOT met: see Known gaps.
   Next is Phase 7 (ship).
+- Verified by Roko in an interactive Claude Code session: the confirmation
+  dialog, accept and decline. Details under "Confirmation dialog".
 - Next step for Roko: the list under "Needs Roko".
 - The repo is still private. After Phase 2 it can go public with the
   "work in progress" note that the README already has. Roko decides.
@@ -244,3 +246,7 @@ Audit log, `audit/audit.jsonl` (timestamps, hashes and the reason cut):
 - Phase 7, partly: README with problem, architecture diagram, eval table and
   how to run. History scan done, see the release check. Open: demo GIF and
   the visibility change, both for Roko.
+- Confirmation dialog checked by hand in real Claude Code: accept created
+  OPS-107 with `confirmed_by: human`, decline wrote nothing. Both are in the
+  audit log. Fixed along the way: empty target on declined and cancelled
+  audit lines, and `make demo-reset` for a stale working vault.
