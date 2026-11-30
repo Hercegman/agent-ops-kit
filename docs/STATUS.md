@@ -4,9 +4,8 @@ Read this first on any machine. Update it at the end of every work session.
 
 ## Now
 
-- Phase: plan written, nothing built. Next is Phase 0 (skeleton).
-- Next step: read the current MCP Python SDK docs, then create the uv
-  project, CI and the synthetic sample vault.
+- Phase: 0 done. Next is Phase 1 (core, policy, fake tracker).
+- Next step: domain models, policy YAML and `decide()`, fake tracker, CLI.
 
 ## Open decisions
 
@@ -17,5 +16,11 @@ Read this first on any machine. Update it at the end of every work session.
 ## Log
 
 ### 2026-11-30
+
+- Phase 0: uv project, ruff, pytest, Makefile, GitHub Actions CI,
+  `.env.example`, package layout, synthetic sample vault (Kestrel Cycles,
+  3 projects, 2 case notes each).
+- MCP Python SDK is v2 (`mcp` 2.3.0): `MCPServer` replaces `FastMCP`,
+  transport options go to `run()`, tests use `mcp.Client(server)`.
 
 - Wrote `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `CLAUDE.md`.

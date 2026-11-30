@@ -4,3 +4,6 @@ __pycache__/
 *.pyc
 .aok/
 audit/*.jsonl
+.pytest_cache/
+.ruff_cache/
+dist/
