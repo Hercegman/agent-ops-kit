@@ -12,6 +12,7 @@ import sys
 
 from ..service import AokError, build_service
 from ..settings import Settings
+from ..tracing import setup_tracing
 from .server import build_server
 
 
@@ -23,6 +24,7 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = Settings()
+    setup_tracing(settings.otel)
     try:
         server = build_server(build_service(settings), settings.confirm_via, settings.tool_docs)
     except AokError as exc:

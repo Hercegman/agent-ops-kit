@@ -9,6 +9,7 @@ from typing import Annotated
 
 import typer
 
+from ..audit import read_entries, render_summary, summarise
 from ..core.models import Ticket, TicketDraft
 from ..policy import load_policy
 from ..policy.guard import pre_tool_use
@@ -28,6 +29,8 @@ vault_app = typer.Typer(no_args_is_help=True, help="Read the markdown vault.")
 rules_app = typer.Typer(no_args_is_help=True, help="One rules source for every agent.")
 app.add_typer(worklog_app, name="worklog")
 app.add_typer(rules_app, name="rules")
+audit_app = typer.Typer(no_args_is_help=True, help="Read the audit log.")
+app.add_typer(audit_app, name="audit")
 eval_app = typer.Typer(no_args_is_help=True, help="Agent behaviour evals.")
 app.add_typer(eval_app, name="eval")
 hook_app = typer.Typer(no_args_is_help=True, help="Entry points for agent hooks.")
@@ -366,3 +369,13 @@ def eval_run(
         print(text)
     if not all(result.passed for result in results):
         raise typer.Exit(1)
+
+
+@audit_app.command("report")
+def audit_report(ctx: typer.Context) -> None:
+    """Summarise the audit log per day: proposals, writes, denies by rule."""
+    entries = read_entries(Path(ctx.obj.audit_file))
+    if not entries:
+        print(f"no audit entries in {ctx.obj.audit_file}")
+        return
+    print(render_summary(summarise(entries)), end="")

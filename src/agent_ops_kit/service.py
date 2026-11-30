@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from opentelemetry import trace
+
 from .audit import AuditLog, args_hash
 from .core.models import Comment, Ticket, TicketDraft, WorklogEntry
 from .core.render import render_adf, render_markdown
@@ -33,8 +35,11 @@ from .settings import Settings
 from .state import PendingWrite, StateStore
 from .trackers.base import TicketNotFound, Tracker
 from .trackers.fake import FakeTracker
+from .trackers.jira import JiraCloudTracker
 from .vault.store import Hit, Note, Vault, VaultError, render_case_note
 from .worklog.store import WorklogStore, round_up
+
+_tracer = trace.get_tracer("agent_ops_kit.service")
 
 KIND_TICKET = "create_ticket"
 KIND_COMMENT = "add_comment"
@@ -130,17 +135,22 @@ class Service:
             "status": "ok",
         }
         start = time.perf_counter()
-        try:
-            yield entry
-        except PolicyDenied as exc:
-            entry.update(decision="deny", status="denied", rule=exc.code, reason=exc.reason)
-            raise
-        except AokError as exc:
-            entry.update(status="error", rule=exc.code)
-            raise
-        finally:
-            entry["latency_ms"] = round((time.perf_counter() - start) * 1000, 2)
-            self.audit.write(entry)
+        with _tracer.start_as_current_span(f"aok.{tool}") as span:
+            try:
+                yield entry
+            except PolicyDenied as exc:
+                entry.update(decision="deny", status="denied", rule=exc.code, reason=exc.reason)
+                raise
+            except AokError as exc:
+                entry.update(status="error", rule=exc.code)
+                raise
+            finally:
+                entry["latency_ms"] = round((time.perf_counter() - start) * 1000, 2)
+                self.audit.write(entry)
+                # The span carries the same facts as the audit line, minus the text.
+                for name in ("actor", "target", "decision", "status", "rule", "result"):
+                    if entry.get(name):
+                        span.set_attribute(f"aok.{name}", str(entry[name]))
 
     def now(self) -> datetime:
         return self._clock()
@@ -526,13 +536,31 @@ def build_service(settings: Settings | None = None) -> Service:
         )
     policy = load_policy(settings.policy_file)
     state_dir = Path(settings.state_dir)
-    tracker = FakeTracker(state_dir / "fake_tracker.json")
+    tracker: Tracker
+    if settings.tracker == "jira":
+        missing = [
+            name
+            for name in ("jira_base_url", "jira_email", "jira_api_token")
+            if not getattr(settings, name)
+        ]
+        if missing:
+            names = ", ".join(f"AOK_{name.upper()}" for name in missing)
+            raise AokError("no_jira_config", f"AOK_TRACKER=jira needs {names} in .env.")
+        tracker = JiraCloudTracker(
+            settings.jira_base_url,
+            settings.jira_email,
+            settings.jira_api_token,
+            issue_type=settings.jira_issue_type,
+            timeout_s=settings.jira_timeout_seconds,
+        )
+    else:
+        tracker = FakeTracker(state_dir / "fake_tracker.json")
+        if tracker.is_empty and settings.seed_file:
+            tracker.seed(settings.seed_file)
     try:
         vault = Vault(settings.vault_dir) if settings.vault_dir else None
     except VaultError as exc:
         raise AokError("no_vault", f"AOK_VAULT_DIR: {exc}.") from None
-    if tracker.is_empty and settings.seed_file:
-        tracker.seed(settings.seed_file)
     return Service(
         policy,
         tracker,
