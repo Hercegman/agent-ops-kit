@@ -26,10 +26,14 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from ..core.models import Ticket, TicketDraft
-from ..service import AokError, PolicyDenied, Proposal, Service
+from ..service import AokError, PolicyDenied, Proposal, Service, TimerState
 
 INSTRUCTIONS = """\
-Issue tracker access with a policy between you and the tracker.
+Issue tracker, time logging and a knowledge vault, with a policy between you and all three.
+- Before you touch a project, read its hub with vault_hub. It lists the systems, the open
+  items and the past cases. Use vault_search for a past fix.
+- After you finish a task, write exactly one case note with vault_case_note.
+- Time: worklog_start when work begins, worklog_stop when it ends, then worklog_log once.
 - Reads are open: search_tickets, get_ticket. Search before you create, to avoid duplicates.
 - Writes take two steps: propose_* returns a preview and a token, then create_ticket or
   add_comment commits with that token. Show the preview to the user before you commit.
@@ -39,6 +43,7 @@ Issue tracker access with a policy between you and the tracker.
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 PROPOSE = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+LOCAL = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 COMMIT = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
 )
@@ -94,10 +99,68 @@ class AddedComment(BaseModel):
     confirmed_by: str
 
 
+class TimerView(BaseModel):
+    running: str | None = Field(description="Ticket the timer runs on, or null")
+    running_minutes: int
+    stale: bool = Field(description="True if the timer was open longer than the policy allows")
+    unlogged_minutes: dict[str, int] = Field(description="Stopped, not yet logged, per ticket")
+    note: str
+
+
+class LoggedWork(BaseModel):
+    status: str
+    ticket: str
+    worklog_id: str
+    minutes: int
+    note: str
+
+
+class NoteHit(BaseModel):
+    path: str
+    title: str
+    project: str | None
+    date: str | None
+    snippet: str
+
+
+class VaultSearchResult(BaseModel):
+    count: int
+    notes: list[NoteHit]
+
+
+class HubResult(BaseModel):
+    project: str
+    hub: str
+    recent_cases: list[str] = Field(description="Paths of the newest case notes, newest first")
+
+
+class NoteView(BaseModel):
+    path: str
+    title: str
+    project: str | None
+    text: str
+
+
+class WrittenNote(BaseModel):
+    status: str
+    path: str
+    linked_from: str
+
+
 class ConfirmWrite(BaseModel):
     """Form shown to the human by clients that support MCP elicitation."""
 
     confirm: bool = Field(description="Approve this write to the tracker")
+
+
+def _timer(state: TimerState) -> TimerView:
+    return TimerView(
+        running=state.running,
+        running_minutes=state.running_seconds // 60,
+        stale=state.stale,
+        unlogged_minutes={key: seconds // 60 for key, seconds in state.unlogged.items()},
+        note=state.note,
+    )
 
 
 def _row(ticket: Ticket) -> TicketRow:
@@ -297,5 +360,134 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
             comment_id=None if result.dry_run else result.comment.id,
             confirmed_by=who,
         )
+
+    # ---- worklog ---------------------------------------------------------------
+
+    @mcp.tool(title="Start timer", annotations=LOCAL)
+    def worklog_start(
+        key: Annotated[str, Field(description="Ticket the work is for, for example OPS-105")],
+    ) -> TimerView:
+        """Start tracking active time on a ticket. Local only, nothing is posted.
+        One timer at a time: stop the running one before starting another."""
+        try:
+            return _timer(service.worklog_start(key))
+        except AokError as exc:
+            raise _error(exc) from None
+
+    @mcp.tool(title="Stop timer", annotations=LOCAL)
+    def worklog_stop() -> TimerView:
+        """Stop the running timer. Local only. Call it when work pauses or ends."""
+        return _timer(service.worklog_stop())
+
+    @mcp.tool(title="Timer status", annotations=READ)
+    def worklog_status() -> TimerView:
+        """Show the running timer and the stopped time that is not logged yet."""
+        return _timer(service.worklog_status())
+
+    @mcp.tool(title="Log time", annotations=COMMIT)
+    def worklog_log(
+        key: Annotated[str, Field(description="Ticket key, for example OPS-105")],
+        comment: Annotated[str, Field(description="One line on what the time was spent on")],
+    ) -> LoggedWork:
+        """Post the tracked time of a ticket to the tracker as ONE worklog entry.
+        The timer must be stopped first. Call it once per task: a second call
+        finds nothing to log."""
+        try:
+            posted, note = service.worklog_log(key, comment)
+        except AokError as exc:
+            raise _error(exc) from None
+        return LoggedWork(
+            status="created",
+            ticket=key,
+            worklog_id=posted.id,
+            minutes=posted.seconds // 60,
+            note=note,
+        )
+
+    # ---- vault -----------------------------------------------------------------
+
+    def _hub(project: str) -> HubResult:
+        try:
+            view = service.vault_hub(project)
+        except AokError as exc:
+            raise _error(exc) from None
+        return HubResult(project=view.project, hub=view.text, recent_cases=view.recent_cases)
+
+    @mcp.tool(title="Read project hub", annotations=READ)
+    def vault_hub(
+        project: Annotated[str, Field(description="Vault project name, for example Webshop")],
+    ) -> HubResult:
+        """Read the hub note of a project: systems, access notes, open items and
+        past cases. Read it before working on that project."""
+        return _hub(project)
+
+    @mcp.resource("vault://hub/{project}", mime_type="text/markdown")
+    def hub_resource(project: str) -> str:
+        """The hub note of a vault project, as markdown."""
+        return _hub(project).hub
+
+    @mcp.tool(title="Search the vault", annotations=READ)
+    def vault_search(
+        query: Annotated[str, Field(description="Keywords. Every word must appear in the note")],
+        project: Annotated[str | None, Field(description="Limit to one vault project")] = None,
+        limit: Annotated[int, Field(ge=1, le=20)] = 5,
+    ) -> VaultSearchResult:
+        """Find notes by keyword, for example a host name or an error. Returns
+        paths and snippets. Read a full note with vault_note."""
+        try:
+            hits = service.vault_search(query, project, limit)
+        except AokError as exc:
+            raise _error(exc) from None
+        return VaultSearchResult(
+            count=len(hits),
+            notes=[
+                NoteHit(
+                    path=hit.path,
+                    title=hit.title,
+                    project=hit.project,
+                    date=hit.date,
+                    snippet=hit.snippet,
+                )
+                for hit in hits
+            ],
+        )
+
+    @mcp.tool(title="Read a note", annotations=READ)
+    def vault_note(
+        path: Annotated[str, Field(description="Path from vault_search or vault_hub")],
+    ) -> NoteView:
+        """Read one note in full."""
+        try:
+            note = service.vault_note(path)
+        except AokError as exc:
+            raise _error(exc) from None
+        return NoteView(path=note.path, title=note.title, project=note.project, text=note.body)
+
+    @mcp.tool(title="Write case note", annotations=COMMIT)
+    def vault_case_note(
+        project: Annotated[str, Field(description="Vault project name, for example Webshop")],
+        title: Annotated[str, Field(description="What was done, short, no slashes")],
+        problem: Annotated[str, Field(description="What was wrong and how it showed")],
+        fix: Annotated[str, Field(description="What was changed")],
+        verification: Annotated[str, Field(description="How it was checked that the fix works")],
+        ticket: Annotated[str | None, Field(description="Related ticket key")] = None,
+        tags: Annotated[list[str] | None, Field(description="A few lowercase tags")] = None,
+    ) -> WrittenNote:
+        """Write the case note for a finished task: a dated note in the project
+        folder, linked from the hub's Cases section. Exactly one per task.
+        Name systems as the hub does. No IP addresses or secrets."""
+        try:
+            path = service.vault_case_note(
+                project=project,
+                title=title,
+                problem=problem,
+                fix=fix,
+                verification=verification,
+                ticket=ticket,
+                tags=tags,
+            )
+        except AokError as exc:
+            raise _error(exc) from None
+        return WrittenNote(status="created", path=path, linked_from=f"{project}/{project}.md")
 
     return mcp

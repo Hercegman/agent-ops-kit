@@ -72,6 +72,14 @@ async def test_tool_surface(client):
         "create_ticket",
         "propose_comment",
         "add_comment",
+        "worklog_start",
+        "worklog_stop",
+        "worklog_status",
+        "worklog_log",
+        "vault_hub",
+        "vault_search",
+        "vault_note",
+        "vault_case_note",
     }
     # The commit tools take the token and nothing else: no way to smuggle new content.
     assert list(tools["create_ticket"].input_schema["properties"]) == ["token"]
@@ -262,3 +270,86 @@ async def test_allow_mode_does_not_ask(server, service):
         created = await client.call_tool("create_ticket", {"token": token})
     assert created.structured_content["confirmed_by"] == "agent"
     assert human.asked == []
+
+
+# ---- worklog and vault -----------------------------------------------------------
+
+
+async def test_hub_is_a_tool_and_a_resource(client):
+    hub = await client.call_tool("vault_hub", {"project": "Webshop"})
+    assert "shop-db-1" in hub.structured_content["hub"]
+    assert hub.structured_content["recent_cases"][0].startswith("Webshop/2026-11-24")
+
+    resource = await client.read_resource("vault://hub/Webshop")
+    assert "# Webshop" in resource.contents[0].text
+
+    unknown = await client.call_tool("vault_hub", {"project": "Nope"})
+    assert unknown.is_error and "Projects: Office-IT, Warehouse, Webshop" in text_of(unknown)
+
+
+async def test_full_session_hub_ticket_worklog_case_note(client, service, tracker, vault, clock):
+    """The Phase 3 flow: read memory, open a ticket, track time, write memory."""
+    found = await client.call_tool("vault_search", {"query": "shop-db-1 disk"})
+    assert found.structured_content["notes"][0]["path"].endswith("Disk full on shop-db-1.md")
+    past = await client.call_tool(
+        "vault_note", {"path": found.structured_content["notes"][0]["path"]}
+    )
+    assert "Pruned archives older than 7 days" in past.structured_content["text"]
+
+    token = (await client.call_tool("propose_ticket", TICKET)).structured_content["token"]
+    key = (await client.call_tool("create_ticket", {"token": token})).structured_content["key"]
+
+    await client.call_tool("worklog_start", {"key": key})
+    clock.advance(minutes=24, seconds=10)
+    still_running = await client.call_tool("worklog_log", {"key": key, "comment": "Pruned WAL"})
+    assert still_running.is_error and "Call worklog_stop" in text_of(still_running)
+    await client.call_tool("worklog_stop", {})
+    logged = await client.call_tool("worklog_log", {"key": key, "comment": "Pruned WAL"})
+    assert logged.structured_content["minutes"] == 25  # rounded up to the minute
+    again = await client.call_tool("worklog_log", {"key": key, "comment": "Pruned WAL"})
+    assert again.is_error and "ERROR [nothing_to_log]" in text_of(again)
+    assert len(tracker.get_ticket(key).worklogs) == 1
+
+    note = await client.call_tool(
+        "vault_case_note",
+        {
+            "project": "Webshop",
+            "title": "WAL archives filled shop-db-1 again",
+            "problem": "Disk alert at 91 percent on shop-db-1.",
+            "fix": "Pruned archives and fixed the retention setting.",
+            "verification": "Disk at 50 percent, alert cleared.",
+            "ticket": key,
+            "tags": ["postgres", "disk"],
+        },
+    )
+    path = note.structured_content["path"]
+    assert path == "Webshop/2026-11-30 - WAL archives filled shop-db-1 again.md"
+    assert vault.read(path).meta["ticket"] == key
+    hub = vault.hub("Webshop")
+    assert "2026-11-30 - WAL archives filled shop-db-1 again" in hub.links
+
+    tools = [entry["tool"] for entry in service.audit.entries]
+    for tool in ("vault_search", "create_ticket", "worklog_log", "vault_case_note"):
+        assert tool in tools
+
+
+async def test_case_note_with_an_ip_is_denied(client, vault):
+    result = await client.call_tool(
+        "vault_case_note",
+        {
+            "project": "Webshop",
+            "title": "Cache restart",
+            "problem": "Redis on 10.20.30.40 stopped answering.",
+            "fix": "Restarted it.",
+            "verification": "Ping answered.",
+        },
+    )
+    assert result.is_error
+    assert "DENIED [vault.forbidden_patterns]" in text_of(result)
+    assert "10.20.30.40" in text_of(result)
+    assert len(vault.case_notes("Webshop")) == 2  # nothing written
+
+
+async def test_worklog_on_read_only_project_is_denied(client):
+    result = await client.call_tool("worklog_start", {"key": "SHOP-12"})
+    assert result.is_error and "DENIED [worklog.projects]" in text_of(result)

@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     policy_file: Path | None = None
     seed_file: Path | None = None
     state_dir: Path = Path(".aok")
+    vault_dir: Path | None = None
     audit_file: Path = Path("audit/audit.jsonl")
     actor: str = "agent"
     token_ttl_seconds: int = 300

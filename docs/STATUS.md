@@ -4,9 +4,9 @@ Read this first on any machine. Update it at the end of every work session.
 
 ## Now
 
-- Phase: 0, 1 and 2 done. Next is Phase 3 (worklog and vault).
-- Next step: worklog store (start, stop, status, log), vault reader and
-  search, hub resource, case note writer, policy checks on vault writes.
+- Phase: 0 to 3 done. Next is Phase 4 (rules sync and hooks).
+- Next step: `rules/RULES.md`, `aok rules sync` and `check`, example Claude
+  Code hooks.
 - The repo is still private. After Phase 2 it can go public with the
   "work in progress" note that the README already has. Roko decides.
 
@@ -27,6 +27,27 @@ Read this first on any machine. Update it at the end of every work session.
 - opencode config in the README follows the opencode docs, not tested.
 - Streamable HTTP has no authentication. It binds to localhost by default.
 - `search_tickets` is substring match on the fake tracker only.
+
+## Phase 3 verification (2026-11-30)
+
+Real client: Claude Code 2.1.332 headless, `AOK_CONFIRM_VIA=chat`, working
+copy of the sample vault. Prompt: do the bookkeeping for a fixed image
+resize job on the Webshop. Audit log, in order:
+
+| Tool | Target | Decision | Result |
+|---|---|---|---|
+| `vault_hub` | Webshop | read | ok |
+| `vault_search` | * | read | 1 notes |
+| `search_tickets` | * | read | 1 tickets (OPS-105, related, not a duplicate) |
+| `worklog_status` | | read | ok |
+| `propose_ticket` | OPS | confirm | proposed |
+| `create_ticket` | OPS | allow | OPS-106 |
+| `worklog_start` | OPS-106 | allow | ok |
+| `worklog_stop` | OPS-106 | local | ok |
+| `worklog_log` | OPS-106 | allow | OPS-106-w1, 1m |
+| `vault_case_note` | Webshop | allow | `Webshop/2026-11-30 - Image resize job failed ...md` |
+
+The hub's Cases section got the new link. No tool call failed.
 
 ## Phase 2 verification (2026-11-30)
 
@@ -96,3 +117,10 @@ Audit log, `audit/audit.jsonl` (timestamps, hashes and the reason cut):
   README with Claude Code and opencode setup. 79 tests.
 - Design choice: commit tools take only the token. The agent cannot change
   content between preview and commit, and a declined token is dead.
+- Phase 3: worklog store (chunks, one timer, rounding, stale flag, one entry
+  per task), vault reader, keyword search, hub tool and resource, case note
+  writer that links the hub, policy rules for worklog projects and vault
+  writes (writable dirs, forbidden patterns such as IPs). 8 new MCP tools,
+  `aok worklog` and `aok vault` commands. 110 tests.
+- Design choice: a stale timer chunk is never logged. The agent is told to
+  ask the user for the real time instead of posting a 9 hour entry.

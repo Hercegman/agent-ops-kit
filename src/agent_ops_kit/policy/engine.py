@@ -7,6 +7,7 @@ happened, that retrying will not help, and what to do instead.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -29,7 +30,19 @@ class AddComment:
     text: str
 
 
-Action = CreateTicket | AddComment
+@dataclass(frozen=True)
+class LogWork:
+    key: str
+    comment: str = ""
+
+
+@dataclass(frozen=True)
+class WriteNote:
+    path: str  # relative to the vault root
+    text: str
+
+
+Action = CreateTicket | AddComment | LogWork | WriteNote
 
 # ---- decisions -------------------------------------------------------------
 
@@ -134,6 +147,10 @@ def decide(policy: Policy, action: Action, ctx: DecisionContext | None = None) -
         return _decide_create(policy, action.draft, ctx)
     if isinstance(action, AddComment):
         return _decide_comment(policy, action, ctx)
+    if isinstance(action, LogWork):
+        return _decide_log_work(policy, action)
+    if isinstance(action, WriteNote):
+        return _decide_write_note(policy, action)
     # Deny by default: an action the engine does not know is never allowed.
     return Deny("unknown_action", f"Action {type(action).__name__} is not allowed by policy.")
 
@@ -205,3 +222,69 @@ def _decide_comment(policy: Policy, action: AddComment, ctx: DecisionContext) ->
             + "\n".join(f"- {issue}" for issue in issues),
         )
     return _confirm_or_allow(policy, ctx, f"Comment on {action.key}:\n\n{action.text.strip()}\n")
+
+
+def _decide_log_work(policy: Policy, action: LogWork) -> Decision:
+    """Time logging is the user's own data on their own task: no confirmation
+    step, but the project must be listed."""
+    try:
+        project = project_of(action.key)
+    except ValueError as exc:
+        return Deny("tracker.ticket_key", str(exc))
+    if project not in policy.worklog.projects:
+        allowed = ", ".join(policy.worklog.projects) or "none"
+        return Deny(
+            "worklog.projects",
+            f"Time cannot be logged in project {project}. Projects open for worklogs: "
+            f"{allowed}. Do not retry. Tell the user the tracked time so they can log it.",
+        )
+    issues = find_forbidden_chars(policy, {"comment": action.comment})
+    if issues:
+        return Deny(
+            "text.forbid_chars",
+            "The worklog comment does not meet the text rules. Fix these and try again:\n"
+            + "\n".join(f"- {issue}" for issue in issues),
+        )
+    return Allow()
+
+
+def _decide_write_note(policy: Policy, action: WriteNote) -> Decision:
+    """Vault notes are local files: no confirmation step, but the directory
+    must be writable and the text must not contain forbidden patterns."""
+    parts = action.path.split("/")
+    name = parts[-1]
+    if (
+        len(parts) != 2
+        or any(part in ("", ".", "..") or part.startswith(".") for part in parts)
+        or "\\" in action.path
+        or not name.endswith(".md")
+    ):
+        return Deny(
+            "vault.path",
+            f"'{action.path}' is not a valid note path. The title must not contain "
+            "slashes or start with a dot. Change the title and try again.",
+        )
+    directory = f"{parts[0]}/"
+    if not any(fnmatchcase(directory, pattern) for pattern in policy.vault.writable_dirs):
+        return Deny(
+            "vault.writable_dirs",
+            f"Notes cannot be written to {directory}. Do not retry. Put the note text in "
+            "your reply so the user can save it.",
+        )
+    for pattern in policy.vault.forbidden_patterns:
+        match = re.search(pattern, action.text)
+        if match:
+            return Deny(
+                "vault.forbidden_patterns",
+                f"The note contains '{match.group(0)}', which matches a forbidden pattern "
+                "(for example an IP address). Refer to the system by its name from the "
+                "hub instead, remove the value and try again.",
+            )
+    issues = find_forbidden_chars(policy, {"note": action.text})
+    if issues:
+        return Deny(
+            "text.forbid_chars",
+            "The note does not meet the text rules. Fix these and try again:\n"
+            + "\n".join(f"- {issue}" for issue in issues),
+        )
+    return Allow()

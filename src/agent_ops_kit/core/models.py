@@ -45,6 +45,14 @@ class Comment(BaseModel):
     created: datetime
 
 
+class WorklogEntry(BaseModel):
+    id: str
+    author: str
+    seconds: int
+    comment: str
+    started: datetime
+
+
 class Ticket(BaseModel):
     key: str
     project: str
@@ -55,3 +63,4 @@ class Ticket(BaseModel):
     reporter: str = ""
     created: datetime
     comments: list[Comment] = Field(default_factory=list)
+    worklogs: list[WorklogEntry] = Field(default_factory=list)

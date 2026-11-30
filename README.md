@@ -3,8 +3,8 @@
 Guardrails, memory and evals for coding agents doing operations work.
 
 Status: **work in progress.** The policy engine, the fake tracker, the `aok`
-CLI and the MCP server work and are tested. Worklog, vault tools, rules sync
-and evals are next. See [docs/STATUS.md](docs/STATUS.md).
+CLI and the MCP server with ticket, worklog and vault tools work and are
+tested. Rules sync and evals are next. See [docs/STATUS.md](docs/STATUS.md).
 
 ## The problem
 
@@ -54,11 +54,13 @@ uv run aok comment propose CUST-EU-12 "We will ship a new frame."   # denied
 From the repo root:
 
 ```bash
+make demo-vault      # working copy of the sample vault in .aok/vault
 R=$PWD
 claude mcp add aok \
   -e AOK_POLICY_FILE=$R/examples/policy.yaml \
   -e AOK_SEED_FILE=$R/examples/seed.yaml \
   -e AOK_STATE_DIR=$R/.aok \
+  -e AOK_VAULT_DIR=$R/.aok/vault \
   -e AOK_AUDIT_FILE=$R/audit/audit.jsonl \
   -e AOK_ACTOR=claude-code \
   -- uv run --directory $R aok-mcp
@@ -116,6 +118,14 @@ make mcp-http        # http://127.0.0.1:8765/mcp, host and port from AOK_HTTP_*
 | `create_ticket(token)` | step 2 | Policy checked again at commit |
 | `propose_comment(key, text)` | step 1 | Denied on protected projects |
 | `add_comment(token)` | step 2 | |
+| `worklog_start(key)`, `worklog_stop()`, `worklog_status()` | local | Active time in chunks, one timer at a time |
+| `worklog_log(key, comment)` | write | One entry per task. A second call finds nothing to log |
+| `vault_hub(project)` | read | Also MCP resource `vault://hub/<project>` |
+| `vault_search(query, project)`, `vault_note(path)` | read | Keyword search over markdown notes |
+| `vault_case_note(project, title, problem, fix, verification)` | write | Dated note, linked from the hub. No IPs, by policy |
+
+The vault is the agent's memory: it reads the project hub before acting and
+writes one case note after. See [examples/vault](examples/vault).
 
 ## Policy
 

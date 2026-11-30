@@ -1,4 +1,6 @@
-.PHONY: setup test test-int lint fmt mcp mcp-http evals
+.PHONY: setup test test-int lint fmt demo-vault mcp mcp-http evals
+
+DEMO_ENV = AOK_POLICY_FILE=examples/policy.yaml AOK_SEED_FILE=examples/seed.yaml AOK_VAULT_DIR=.aok/vault
 
 setup:
 	uv sync
@@ -17,11 +19,15 @@ fmt:
 	uv run ruff check --fix .
 	uv run ruff format .
 
-mcp:
-	AOK_POLICY_FILE=examples/policy.yaml AOK_SEED_FILE=examples/seed.yaml uv run aok-mcp
+# A working copy of the sample vault, so agents do not write into examples/.
+demo-vault:
+	@mkdir -p .aok && [ -d .aok/vault ] || cp -r examples/vault .aok/vault
 
-mcp-http:
-	AOK_POLICY_FILE=examples/policy.yaml AOK_SEED_FILE=examples/seed.yaml uv run aok-mcp --transport streamable-http
+mcp: demo-vault
+	$(DEMO_ENV) uv run aok-mcp
+
+mcp-http: demo-vault
+	$(DEMO_ENV) uv run aok-mcp --transport streamable-http
 
 evals:
 	@echo "evals arrive in Phase 5" && exit 1

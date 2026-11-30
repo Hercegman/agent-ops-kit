@@ -1,3 +1,4 @@
+import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from agent_ops_kit.policy import Policy, load_policy
 from agent_ops_kit.service import Service
 from agent_ops_kit.state import StateStore
 from agent_ops_kit.trackers.fake import FakeTracker
+from agent_ops_kit.vault.store import Vault
 
 ROOT = Path(__file__).parent.parent
 EM_DASH = chr(0x2014)
@@ -45,8 +47,15 @@ def tracker(clock) -> FakeTracker:
 
 
 @pytest.fixture
-def service(policy, tracker, clock) -> Service:
-    return Service(policy, tracker, StateStore(), actor="test-agent", clock=clock)
+def vault(tmp_path) -> Vault:
+    """A throwaway copy of the sample vault, so tests can write to it."""
+    shutil.copytree(ROOT / "examples" / "vault", tmp_path / "vault")
+    return Vault(tmp_path / "vault")
+
+
+@pytest.fixture
+def service(policy, tracker, clock, vault) -> Service:
+    return Service(policy, tracker, StateStore(), actor="test-agent", clock=clock, vault=vault)
 
 
 def make_draft(**overrides) -> TicketDraft:

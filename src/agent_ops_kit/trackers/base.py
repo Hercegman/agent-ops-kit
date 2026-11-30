@@ -7,9 +7,10 @@ so no tool can reach the tracker without passing the policy engine.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol
 
-from ..core.models import Comment, Ticket
+from ..core.models import Comment, Ticket, WorklogEntry
 
 
 class TicketNotFound(LookupError):
@@ -35,3 +36,7 @@ class Tracker(Protocol):
     ) -> Ticket: ...
 
     def add_comment(self, key: str, *, body: str, author: str) -> Comment: ...
+
+    def add_worklog(
+        self, key: str, *, seconds: int, comment: str, author: str, started: datetime
+    ) -> WorklogEntry: ...

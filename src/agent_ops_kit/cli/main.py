@@ -9,7 +9,7 @@ from typing import Annotated
 import typer
 
 from ..core.models import Ticket, TicketDraft
-from ..service import AokError, PolicyDenied, Proposal, Service, build_service
+from ..service import AokError, PolicyDenied, Proposal, Service, TimerState, build_service
 from ..settings import Settings
 
 app = typer.Typer(
@@ -19,6 +19,10 @@ ticket_app = typer.Typer(no_args_is_help=True, help="Read and create tickets.")
 comment_app = typer.Typer(no_args_is_help=True, help="Comment on tickets.")
 app.add_typer(ticket_app, name="ticket")
 app.add_typer(comment_app, name="comment")
+worklog_app = typer.Typer(no_args_is_help=True, help="Track active time, log it once per task.")
+vault_app = typer.Typer(no_args_is_help=True, help="Read the markdown vault.")
+app.add_typer(worklog_app, name="worklog")
+app.add_typer(vault_app, name="vault")
 
 EXIT_DENIED = 2
 
@@ -149,3 +153,74 @@ def comment_add(
         print("dry run: nothing was posted, the token is still valid")
         return
     print(f"comment {result.comment.id} added")
+
+
+def _show_timer(state: TimerState) -> None:
+    if state.note:
+        print(state.note)
+    if state.running:
+        stale = " (stale)" if state.stale else ""
+        print(f"running: {state.running} {state.running_seconds // 60}m{stale}")
+    for key, seconds in state.unlogged.items():
+        print(f"unlogged: {key} {seconds // 60}m")
+
+
+@worklog_app.command("start")
+def worklog_start(ctx: typer.Context, key: str) -> None:
+    """Start the timer on a ticket."""
+    try:
+        _show_timer(_service(ctx).worklog_start(key))
+    except AokError as exc:
+        _fail(exc)
+
+
+@worklog_app.command("stop")
+def worklog_stop(ctx: typer.Context) -> None:
+    """Stop the running timer. Safe to call when nothing runs, so hooks can use it."""
+    _show_timer(_service(ctx).worklog_stop())
+
+
+@worklog_app.command("status")
+def worklog_status(ctx: typer.Context) -> None:
+    """Show the running timer and the unlogged time."""
+    state = _service(ctx).worklog_status()
+    _show_timer(state)
+    if not state.running and not state.unlogged:
+        print("no timer running, nothing to log")
+
+
+@worklog_app.command("log")
+def worklog_log(ctx: typer.Context, key: str, comment: str) -> None:
+    """Post the tracked time of a ticket as one worklog entry."""
+    try:
+        posted, note = _service(ctx).worklog_log(key, comment)
+    except AokError as exc:
+        _fail(exc)
+    print(f"logged {posted.seconds // 60}m on {key} ({posted.id})")
+    if note:
+        print(note)
+
+
+@vault_app.command("hub")
+def vault_hub(ctx: typer.Context, project: str) -> None:
+    """Print the hub note of a project."""
+    try:
+        view = _service(ctx).vault_hub(project)
+    except AokError as exc:
+        _fail(exc)
+    print(view.text)
+
+
+@vault_app.command("search")
+def vault_search(
+    ctx: typer.Context,
+    query: str,
+    project: Annotated[str | None, typer.Option(help="Vault project.")] = None,
+) -> None:
+    """Keyword search over the vault."""
+    try:
+        hits = _service(ctx).vault_search(query, project)
+    except AokError as exc:
+        _fail(exc)
+    for hit in hits:
+        print(f"{hit.path}\n    {hit.snippet}")

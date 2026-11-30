@@ -79,6 +79,7 @@ tracker:
 writes:
   mode: confirm                    # confirm | allow | dry_run
 worklog:
+  projects: [OPS]                  # time may be logged only here
   round_to_minutes: 1
   max_open_chunk_hours: 4          # a chunk left open longer is flagged
 vault:
@@ -99,6 +100,9 @@ Rules:
   allowed. Put the comment text in your reply so the user can post it." The
   agent recovers instead of retrying.
 - **Dry run** renders everything and calls nothing. Used by tests and evals.
+- **Worklog and vault writes are one step.** They are the user's own time and
+  local files, so they are policy checked but not confirmed. A timer open
+  longer than `max_open_chunk_hours` is stale and is never logged.
 
 ## 4. MCP surface
 
@@ -110,10 +114,11 @@ Rules:
 | `create_ticket(token)` | write, step 2 | Policy checked again at commit time |
 | `propose_comment(key, text)` / `add_comment(token)` | write | Denied on protected projects |
 | `worklog_start(key)` / `worklog_stop()` / `worklog_status()` | local | Active time only |
-| `worklog_log(key, comment)` | write | One entry per task, accumulated time |
+| `worklog_log(key, comment)` | write | One entry per task, accumulated time. Only in `worklog.projects` |
 | `vault_search(query)` | read | Keyword first, embeddings later as an option |
 | `vault_hub(project)` | read | Also exposed as MCP resource `vault://hub/<project>` |
-| `vault_case_note(project, title, body)` | write | Dated note, linked from the hub's Cases section |
+| `vault_note(path)` | read | Full text of one note |
+| `vault_case_note(project, title, problem, fix, verification, ticket, tags[])` | write | Dated note, linked from the hub's Cases section |
 
 Tool design rules: few tools, strict input schemas, outputs short and
 structured, errors that say what to do next.

@@ -45,6 +45,7 @@ class WritesPolicy(_Strict):
 
 
 class WorklogPolicy(_Strict):
+    projects: list[str] = Field(default_factory=list)  # time may be logged only here
     round_to_minutes: int = 1
     max_open_chunk_hours: float = 4
 

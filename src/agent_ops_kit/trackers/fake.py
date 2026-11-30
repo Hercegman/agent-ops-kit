@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from ..core.models import Comment, Ticket, project_of
+from ..core.models import Comment, Ticket, WorklogEntry, project_of
 from .base import TicketNotFound
 
 
@@ -117,3 +117,18 @@ class FakeTracker:
         ticket.comments.append(comment)
         self._save()
         return comment
+
+    def add_worklog(
+        self, key: str, *, seconds: int, comment: str, author: str, started: datetime
+    ) -> WorklogEntry:
+        ticket = self.get_ticket(key)
+        entry = WorklogEntry(
+            id=f"{key}-w{len(ticket.worklogs) + 1}",
+            author=author,
+            seconds=seconds,
+            comment=comment,
+            started=started,
+        )
+        ticket.worklogs.append(entry)
+        self._save()
+        return entry

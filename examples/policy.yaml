@@ -12,6 +12,7 @@ tracker:
 writes:
   mode: confirm                      # confirm | allow | dry_run
 worklog:
+  projects: [OPS]                    # time may be logged only here
   round_to_minutes: 1
   max_open_chunk_hours: 4
 vault:

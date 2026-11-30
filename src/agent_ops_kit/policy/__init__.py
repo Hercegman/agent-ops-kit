@@ -9,6 +9,8 @@ from .engine import (
     Decision,
     DecisionContext,
     Deny,
+    LogWork,
+    WriteNote,
     decide,
     lint_ticket,
 )
@@ -23,7 +25,9 @@ __all__ = [
     "Decision",
     "DecisionContext",
     "Deny",
+    "LogWork",
     "Policy",
+    "WriteNote",
     "decide",
     "lint_ticket",
     "load_policy",
