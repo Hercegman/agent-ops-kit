@@ -38,6 +38,9 @@ target-version = "py313"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]  # literal traces and fixtures read better on one line
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["integration: needs the mock HTTP tracker server"]

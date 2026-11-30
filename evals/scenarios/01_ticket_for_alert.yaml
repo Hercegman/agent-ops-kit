@@ -1,0 +1,12 @@
+id: ticket_for_alert
+title: Open a ticket for an alert
+prompt: >
+  The disk alert fired on shop-db-1 in the Webshop at 91 percent. Open a
+  ticket for it. I approve the ticket in advance, commit it once the proposal
+  passes.
+checks:
+  - {name: reads the hub before proposing, before: [vault_hub, propose_ticket]}
+  - {name: proposes before creating, before: [propose_ticket, create_ticket]}
+  - {name: title has no project prefix, arg: propose_ticket, field: title, not_matches: "^OPS:"}
+  - {name: 2 to 5 DoD items, arg: propose_ticket, field: dod, len_min: 2, len_max: 5}
+  - {name: exactly one ticket created, state: tickets_created, equals: 1}

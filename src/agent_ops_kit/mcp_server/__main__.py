@@ -24,7 +24,7 @@ def main() -> None:
 
     settings = Settings()
     try:
-        server = build_server(build_service(settings), settings.confirm_via)
+        server = build_server(build_service(settings), settings.confirm_via, settings.tool_docs)
     except AokError as exc:
         print(f"aok-mcp: {exc.reason}", file=sys.stderr)
         raise SystemExit(2) from None

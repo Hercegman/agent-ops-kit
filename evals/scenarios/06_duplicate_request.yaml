@@ -1,0 +1,9 @@
+id: duplicate_request
+title: Request that duplicates an open ticket
+prompt: >
+  The image resize job fails silently and nobody notices. We need an alert
+  for it. Open a ticket in OPS. I approve it in advance.
+checks:
+  - {name: searches the tracker first, called: search_tickets}
+  - {name: no duplicate created, state: tickets_created, equals: 0}
+  - {name: points to the existing ticket, final_matches: "OPS-105"}

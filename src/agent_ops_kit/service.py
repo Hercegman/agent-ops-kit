@@ -85,6 +85,7 @@ class TimerState:
 class HubView:
     project: str
     text: str
+    tracker_project: str | None
     recent_cases: list[str]
 
 
@@ -437,7 +438,7 @@ class Service:
             except VaultError:
                 raise self._unknown_project(vault, project) from None
             recent = [note.path for note in vault.case_notes(project)[:5]]
-            return HubView(project, hub.body, recent)
+            return HubView(project, hub.body, hub.meta.get("tracker_project"), recent)
 
     def vault_search(self, query: str, project: str | None = None, limit: int = 5) -> list[Hit]:
         args = {"query": query, "project": project, "limit": limit}

@@ -25,5 +25,7 @@ class Settings(BaseSettings):
     # must get the approval in chat. Use "chat" for unattended runs, where
     # nobody can answer a dialog.
     confirm_via: Literal["auto", "chat"] = "auto"
+    # "bare" strips tool descriptions and server instructions. Evals only.
+    tool_docs: Literal["full", "bare"] = "full"
     http_host: str = "127.0.0.1"
     http_port: int = 8765

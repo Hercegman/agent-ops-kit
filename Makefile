@@ -30,5 +30,8 @@ mcp: demo-vault
 mcp-http: demo-vault
 	$(DEMO_ENV) uv run aok-mcp --transport streamable-http
 
+# Real models through headless Claude Code. Costs money, see evals/README.md.
+EVAL_MODELS ?= claude-haiku-5-5 claude-sonnet-5-5
+EVAL_RUNS ?= 3
 evals:
-	@echo "evals arrive in Phase 5" && exit 1
+	AOK_POLICY_FILE=examples/policy.yaml uv run aok eval run $(foreach m,$(EVAL_MODELS),--model $(m)) --runs $(EVAL_RUNS) --report evals/reports/latest.md

@@ -4,15 +4,22 @@ Read this first on any machine. Update it at the end of every work session.
 
 ## Now
 
-- Phase: 0 to 4 done. Next is Phase 5 (evals).
-- Next step: scenario format, runner, deterministic trace checks, report.
+- Phase: 0 to 5 done. Next is Phase 6 (framework examples, Jira Cloud,
+  tracing).
+- Next step: LangGraph and ADK example agents, Jira Cloud adapter with a
+  mock server, OpenTelemetry spans, `aok audit report`.
 - The repo is still private. After Phase 2 it can go public with the
   "work in progress" note that the README already has. Roko decides.
 
 ## Open decisions
 
 - Repo name final? (`agent-ops-kit`, CLI `aok`)
-- Eval runner: Claude Agent SDK or a plain tool-use loop.
+- Eval runner: decided, headless Claude Code (`claude -p`). No API key was
+  available, and it is the client the kit targets. A plain API loop can be
+  added as a second driver.
+- LLM judge needs 20 tickets labelled by Roko. Not started.
+- Real model evals in CI need an API key as a GitHub secret. CI now runs
+  only the scripted, model-free suite.
 - Personal Jira Cloud free site: create now or in Phase 6.
 - Before public: run a secret scan over the history (planned for Phase 7,
   cheap to do earlier).
@@ -26,6 +33,19 @@ Read this first on any machine. Update it at the end of every work session.
 - opencode config in the README follows the opencode docs, not tested.
 - Streamable HTTP has no authentication. It binds to localhost by default.
 - `search_tickets` is substring match on the fake tracker only.
+
+## Phase 5 results (2026-11-30)
+
+See `evals/reports/README.md`. Short version:
+
+- Full guidance: 36/36 (haiku 18/18, sonnet 18/18). Stripped tool
+  descriptions: 35/36. Total spend $0.51 for 72 runs.
+- Regression caught: `ticket_for_alert` failed 0/3 on the first run because
+  of a misleading deny reason and a hub that did not name its tracker
+  project. Fixed in the kit, then 3/3.
+- "Done when" says a deliberate tool description regression is caught. The
+  deliberate one (stripped descriptions) cost only one run. The regression
+  that was caught was a real one. Reported as it is.
 
 ## Phase 4 verification (2026-11-30)
 
@@ -143,3 +163,8 @@ Audit log, `audit/audit.jsonl` (timestamps, hashes and the reason cut):
   synced rules are for agents using it.
 - Design choice: a guard that fails exits 2 and blocks. A broken guard must
   not look like an allow.
+- Phase 5: eval package (scenario YAML, six check kinds, per-run workspace,
+  headless Claude Code driver, scripted driver, runner with spend limits,
+  markdown report), 6 scenarios, `aok eval run`, `make evals`,
+  `AOK_TOOL_DOCS=bare` variant. CI replays scripted good and bad agents for
+  every scenario. 163 tests.

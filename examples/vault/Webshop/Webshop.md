@@ -1,7 +1,7 @@
 ---
 project: Webshop
 type: hub
-tracker_project: SHOP
+tracker_project: OPS
 ---
 
 # Webshop
@@ -20,6 +20,8 @@ Public storefront of Kestrel Cycles. Orders, catalogue, checkout.
 
 - Deploys run from CI only.
 - Read-only DB access through the `shop_ro` role.
+- Operations tickets go to OPS. The development backlog SHOP is owned by the
+  webshop team and is read only for agents.
 
 ## Open items
 

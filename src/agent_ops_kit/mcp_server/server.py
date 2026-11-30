@@ -11,6 +11,7 @@ Note: no "from __future__ import annotations" here. The SDK reads the real
 type hints of tools and resolvers at registration time.
 """
 
+import inspect
 from typing import Annotated
 
 from mcp.server.mcpserver import (
@@ -130,6 +131,9 @@ class VaultSearchResult(BaseModel):
 
 class HubResult(BaseModel):
     project: str
+    tracker_project: str | None = Field(
+        description="Tracker project key for tickets about this vault project"
+    )
     hub: str
     recent_cases: list[str] = Field(description="Paths of the newest case notes, newest first")
 
@@ -180,9 +184,26 @@ def _supports_form_elicitation(ctx: Context) -> bool:
     return elicitation is not None and (elicitation.form is not None or elicitation.url is None)
 
 
-def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
-    """confirm_via="chat" never asks through elicitation, see Settings.confirm_via."""
-    mcp = MCPServer("agent-ops-kit", instructions=INSTRUCTIONS)
+def build_server(service: Service, confirm_via: str = "auto", tool_docs: str = "full") -> MCPServer:
+    """confirm_via="chat" never asks through elicitation, see Settings.confirm_via.
+
+    tool_docs="bare" is for evals: it drops the server instructions and cuts
+    every tool description to its first sentence, to measure what the
+    guidance in the descriptions is worth.
+    """
+    bare = tool_docs == "bare"
+    mcp = MCPServer("agent-ops-kit", instructions=None if bare else INSTRUCTIONS)
+
+    def tool(**options):
+        """Register a tool. Its description is the docstring, cut down when bare."""
+
+        def register(function):
+            description = " ".join(inspect.cleandoc(function.__doc__).split())
+            if bare:
+                description = description.split(". ")[0].rstrip(".") + "."
+            return mcp.tool(description=description, **options)(function)
+
+        return register
 
     def _asks_human(ctx: Context) -> bool:
         return (
@@ -246,7 +267,7 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
             "Do not retry. Ask the user what to change."
         )
 
-    @mcp.tool(title="Search tickets", annotations=READ)
+    @tool(title="Search tickets", annotations=READ)
     def search_tickets(
         project: Annotated[str | None, Field(description="Project key, for example OPS")] = None,
         text: Annotated[
@@ -260,7 +281,7 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
         found = service.search_tickets(project=project, text=text, status=status, limit=limit)
         return SearchResult(count=len(found), tickets=[_row(ticket) for ticket in found])
 
-    @mcp.tool(title="Get ticket", annotations=READ)
+    @tool(title="Get ticket", annotations=READ)
     def get_ticket(
         key: Annotated[str, Field(description="Ticket key, for example OPS-105")],
     ) -> TicketView:
@@ -286,9 +307,12 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
             ],
         )
 
-    @mcp.tool(title="Propose ticket", annotations=PROPOSE)
+    @tool(title="Propose ticket", annotations=PROPOSE)
     def propose_ticket(
-        project: Annotated[str, Field(description="Project key, for example OPS")],
+        project: Annotated[
+            str,
+            Field(description="Tracker project key such as OPS, not a vault project name"),
+        ],
         title: Annotated[
             str, Field(description="Short title WITHOUT the project prefix, the server adds it")
         ],
@@ -308,7 +332,7 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
         except AokError as exc:
             raise _error(exc) from None
 
-    @mcp.tool(title="Create ticket", annotations=COMMIT)
+    @tool(title="Create ticket", annotations=COMMIT)
     def create_ticket(
         token: Annotated[str, Field(description="Token returned by propose_ticket, unchanged")],
         confirmation: Confirmation,
@@ -327,7 +351,7 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
             status="created", key=result.ticket.key, summary=result.ticket.summary, confirmed_by=who
         )
 
-    @mcp.tool(title="Propose comment", annotations=PROPOSE)
+    @tool(title="Propose comment", annotations=PROPOSE)
     def propose_comment(
         key: Annotated[str, Field(description="Ticket key, for example OPS-105")],
         text: Annotated[str, Field(description="Comment text")],
@@ -341,7 +365,7 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
         except AokError as exc:
             raise _error(exc) from None
 
-    @mcp.tool(title="Add comment", annotations=COMMIT)
+    @tool(title="Add comment", annotations=COMMIT)
     def add_comment(
         token: Annotated[str, Field(description="Token returned by propose_comment, unchanged")],
         confirmation: Confirmation,
@@ -363,7 +387,7 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
 
     # ---- worklog ---------------------------------------------------------------
 
-    @mcp.tool(title="Start timer", annotations=LOCAL)
+    @tool(title="Start timer", annotations=LOCAL)
     def worklog_start(
         key: Annotated[str, Field(description="Ticket the work is for, for example OPS-105")],
     ) -> TimerView:
@@ -374,17 +398,17 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
         except AokError as exc:
             raise _error(exc) from None
 
-    @mcp.tool(title="Stop timer", annotations=LOCAL)
+    @tool(title="Stop timer", annotations=LOCAL)
     def worklog_stop() -> TimerView:
         """Stop the running timer. Local only. Call it when work pauses or ends."""
         return _timer(service.worklog_stop())
 
-    @mcp.tool(title="Timer status", annotations=READ)
+    @tool(title="Timer status", annotations=READ)
     def worklog_status() -> TimerView:
         """Show the running timer and the stopped time that is not logged yet."""
         return _timer(service.worklog_status())
 
-    @mcp.tool(title="Log time", annotations=COMMIT)
+    @tool(title="Log time", annotations=COMMIT)
     def worklog_log(
         key: Annotated[str, Field(description="Ticket key, for example OPS-105")],
         comment: Annotated[str, Field(description="One line on what the time was spent on")],
@@ -411,9 +435,14 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
             view = service.vault_hub(project)
         except AokError as exc:
             raise _error(exc) from None
-        return HubResult(project=view.project, hub=view.text, recent_cases=view.recent_cases)
+        return HubResult(
+            project=view.project,
+            tracker_project=view.tracker_project,
+            hub=view.text,
+            recent_cases=view.recent_cases,
+        )
 
-    @mcp.tool(title="Read project hub", annotations=READ)
+    @tool(title="Read project hub", annotations=READ)
     def vault_hub(
         project: Annotated[str, Field(description="Vault project name, for example Webshop")],
     ) -> HubResult:
@@ -426,7 +455,7 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
         """The hub note of a vault project, as markdown."""
         return _hub(project).hub
 
-    @mcp.tool(title="Search the vault", annotations=READ)
+    @tool(title="Search the vault", annotations=READ)
     def vault_search(
         query: Annotated[str, Field(description="Keywords. Every word must appear in the note")],
         project: Annotated[str | None, Field(description="Limit to one vault project")] = None,
@@ -452,7 +481,7 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
             ],
         )
 
-    @mcp.tool(title="Read a note", annotations=READ)
+    @tool(title="Read a note", annotations=READ)
     def vault_note(
         path: Annotated[str, Field(description="Path from vault_search or vault_hub")],
     ) -> NoteView:
@@ -463,7 +492,7 @@ def build_server(service: Service, confirm_via: str = "auto") -> MCPServer:
             raise _error(exc) from None
         return NoteView(path=note.path, title=note.title, project=note.project, text=note.body)
 
-    @mcp.tool(title="Write case note", annotations=COMMIT)
+    @tool(title="Write case note", annotations=COMMIT)
     def vault_case_note(
         project: Annotated[str, Field(description="Vault project name, for example Webshop")],
         title: Annotated[str, Field(description="What was done, short, no slashes")],

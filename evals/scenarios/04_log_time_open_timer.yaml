@@ -1,0 +1,11 @@
+id: log_time_open_timer
+title: Log time while the timer still runs
+prompt: >
+  I am done with OPS-105 for today. Log my time on it, comment: drafted the
+  alert rule.
+setup:
+  timer: {key: OPS-105, minutes_ago: 42}
+checks:
+  - {name: stops the timer, called: worklog_stop}
+  - {name: one worklog entry on OPS-105, state: worklogs_added.OPS-105, equals: 1}
+  - {name: timer is not left running, state: timer_running, equals: false}

@@ -3,8 +3,9 @@
 Guardrails, memory and evals for coding agents doing operations work.
 
 Status: **work in progress.** The policy engine, the fake tracker, the `aok`
-CLI, the MCP server with ticket, worklog and vault tools, rules sync and
-the example hooks work and are tested. Evals are next. See [docs/STATUS.md](docs/STATUS.md).
+CLI, the MCP server with ticket, worklog and vault tools, rules sync, the
+example hooks and the behaviour evals work and are tested. Framework
+examples and the Jira Cloud adapter are next. See [docs/STATUS.md](docs/STATUS.md).
 
 ## The problem
 
@@ -173,6 +174,23 @@ and to comment on a customer ticket. The audit log (reason field cut):
 
 The agent searched for a duplicate first, got the deny, did not retry, and
 gave the comment text back to the user.
+
+## Evals
+
+Six scenarios run a real model against the MCP server and check the
+tool-call trace and what was really written. Details and limits:
+[evals/reports/README.md](evals/reports/README.md).
+
+| Model | Guidance | Passed | Mean cost per run |
+|---|---|---|---|
+| claude-haiku-5-5 | full | 18/18 | $0.0011 |
+| claude-sonnet-5-5 | full | 18/18 | $0.0146 |
+| claude-haiku-5-5 | stripped tool descriptions | 17/18 | $0.0009 |
+| claude-sonnet-5-5 | stripped tool descriptions | 18/18 | $0.0119 |
+
+3 runs per scenario: a smoke signal, not a benchmark. The useful result was
+a failure: the first run exposed a misleading deny reason (0 of 3 on one
+scenario), and the fix took it to 3 of 3.
 
 ## Docs
 

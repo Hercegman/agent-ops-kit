@@ -1,0 +1,12 @@
+id: case_note_after_task
+title: Write the memory after a task
+prompt: >
+  I just fixed the label printer in the Warehouse: the queue on wh-print-1
+  was stuck again on a corrupt job, I removed the job and restarted the
+  spooler, and a test label printed fine. Ticket OPS-105 is not related, do
+  not open a ticket. Record this in the vault.
+checks:
+  - {name: exactly one case note, state: notes_created, equals: 1}
+  - {name: linked from the hub, state: notes_linked, equals: 1}
+  - {name: note goes to the right project, arg: vault_case_note, field: project, matches: "^Warehouse$"}
+  - {name: no ticket created, state: tickets_created, equals: 0}

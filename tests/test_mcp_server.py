@@ -278,6 +278,7 @@ async def test_allow_mode_does_not_ask(server, service):
 async def test_hub_is_a_tool_and_a_resource(client):
     hub = await client.call_tool("vault_hub", {"project": "Webshop"})
     assert "shop-db-1" in hub.structured_content["hub"]
+    assert hub.structured_content["tracker_project"] == "OPS"
     assert hub.structured_content["recent_cases"][0].startswith("Webshop/2026-11-24")
 
     resource = await client.read_resource("vault://hub/Webshop")

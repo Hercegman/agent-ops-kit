@@ -167,10 +167,12 @@ def _decide_create(policy: Policy, draft: TicketDraft, ctx: DecisionContext) -> 
         allowed = ", ".join(tracker.write_projects) or "none"
         return Deny(
             "tracker.write_projects",
-            f"Tickets cannot be created in project {draft.project}. It is read only for "
-            f"agents. Projects open for tickets: {allowed}. Do not retry with the same "
-            "project. If the ticket belongs there, give the user the title and "
-            "description in your reply so they can create it.",
+            f"Tickets cannot be created in project {draft.project}: it is not a tracker "
+            f"project that agents may write to. Projects open for tickets: {allowed}. "
+            "The project hub (vault_hub) names the tracker project for its tickets. If "
+            "the work belongs in an open project, propose it there. Do not retry with "
+            f"{draft.project}. If the ticket must be in {draft.project}, give the user "
+            "the title and description in your reply so they can create it.",
         )
     issues = lint_ticket(policy, draft)
     if issues:

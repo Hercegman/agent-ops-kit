@@ -28,6 +28,8 @@ vault_app = typer.Typer(no_args_is_help=True, help="Read the markdown vault.")
 rules_app = typer.Typer(no_args_is_help=True, help="One rules source for every agent.")
 app.add_typer(worklog_app, name="worklog")
 app.add_typer(rules_app, name="rules")
+eval_app = typer.Typer(no_args_is_help=True, help="Agent behaviour evals.")
+app.add_typer(eval_app, name="eval")
 hook_app = typer.Typer(no_args_is_help=True, help="Entry points for agent hooks.")
 app.add_typer(hook_app, name="hook")
 app.add_typer(vault_app, name="vault")
@@ -287,3 +289,80 @@ def hook_guard_bash(ctx: typer.Context) -> None:
         raise typer.Exit(2) from None
     if decision:
         print(json.dumps(decision))
+
+
+@eval_app.command("run")
+def eval_run(
+    ctx: typer.Context,
+    model: Annotated[list[str], typer.Option(help="Model id. Repeat for more models.")],
+    runs: Annotated[int, typer.Option(help="Runs per scenario and model.")] = 3,
+    scenario: Annotated[list[str] | None, typer.Option(help="Scenario id. Repeat it.")] = None,
+    variant: Annotated[str, typer.Option(help="full, or bare for stripped guidance.")] = "full",
+    scenarios_dir: Annotated[Path, typer.Option(help="Scenario YAML files.")] = Path(
+        "evals/scenarios"
+    ),
+    report: Annotated[Path | None, typer.Option(help="Write the markdown report here.")] = None,
+    max_budget_usd: Annotated[float, typer.Option(help="Spend cap for one run.")] = 0.5,
+    max_total_usd: Annotated[float, typer.Option(help="Spend cap for the suite.")] = 5.0,
+    timeout: Annotated[int, typer.Option(help="Seconds before a run is killed.")] = 180,
+    keep_dir: Annotated[Path | None, typer.Option(help="Keep run workspaces here.")] = None,
+) -> None:
+    """Run scenarios against real models through headless Claude Code."""
+    from ..evals.drivers import ClaudeCodeDriver
+    from ..evals.model import load_scenarios
+    from ..evals.report import render
+    from ..evals.runner import run_suite
+
+    if variant not in ("full", "bare"):
+        print("ERROR [variant]\n--variant is full or bare", file=sys.stderr)
+        raise typer.Exit(EXIT_DENIED)
+    if ctx.obj.policy_file is None:
+        print("ERROR [no_policy]\nSet AOK_POLICY_FILE.", file=sys.stderr)
+        raise typer.Exit(EXIT_DENIED)
+    repo = Path.cwd()
+    role = "You are an operations agent for Kestrel Cycles. Work only through the aok tools."
+    rules_text = (repo / "rules" / "RULES.md").read_text(encoding="utf-8")
+    driver = ClaudeCodeDriver(
+        repo,
+        system_prompt=role if variant == "bare" else f"{role}\n\n{rules_text}",
+        tool_docs=variant,
+        max_budget_usd=max_budget_usd,
+        timeout_s=timeout,
+    )
+    scenarios = load_scenarios(scenarios_dir, scenario)
+
+    def show(result) -> None:
+        mark = "PASS" if result.passed else "FAIL"
+        failed = ", ".join(check.name for check in result.checks if not check.passed)
+        print(
+            f"{mark} {result.model} {result.scenario} #{result.run} "
+            f"${result.cost_usd:.4f} {result.duration_s:.0f}s {failed}",
+            flush=True,
+        )
+
+    results = run_suite(
+        scenarios,
+        driver,
+        models=model,
+        runs=runs,
+        variant=variant,
+        repo=repo,
+        policy_file=ctx.obj.policy_file.resolve(),
+        max_total_usd=max_total_usd,
+        keep_dir=keep_dir,
+        on_result=show,
+    )
+    notes = (
+        f"Driver: headless Claude Code, only the aok MCP tools. Variant: {variant}. "
+        f"{runs} runs per scenario and model. Deterministic checks on the tool-call "
+        "trace and the end state, no LLM judge."
+    )
+    text = render(results, scenarios, title=f"Eval report ({variant})", notes=notes)
+    if report:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(text, encoding="utf-8")
+        print(f"report: {report}")
+    else:
+        print(text)
+    if not all(result.passed for result in results):
+        raise typer.Exit(1)
