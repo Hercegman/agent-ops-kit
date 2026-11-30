@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     seed_file: Path | None = None
     state_dir: Path = Path(".aok")
     vault_dir: Path | None = None
+    rules_config: Path = Path("rules/sync.yaml")
     audit_file: Path = Path("audit/audit.jsonl")
     actor: str = "agent"
     token_ttl_seconds: int = 300

@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from ..core.models import Ticket, TicketDraft
+from ..rules import sync as rules
 from ..service import AokError, PolicyDenied, Proposal, Service, TimerState, build_service
 from ..settings import Settings
 
@@ -21,7 +22,9 @@ app.add_typer(ticket_app, name="ticket")
 app.add_typer(comment_app, name="comment")
 worklog_app = typer.Typer(no_args_is_help=True, help="Track active time, log it once per task.")
 vault_app = typer.Typer(no_args_is_help=True, help="Read the markdown vault.")
+rules_app = typer.Typer(no_args_is_help=True, help="One rules source for every agent.")
 app.add_typer(worklog_app, name="worklog")
+app.add_typer(rules_app, name="rules")
 app.add_typer(vault_app, name="vault")
 
 EXIT_DENIED = 2
@@ -224,3 +227,34 @@ def vault_search(
         _fail(exc)
     for hit in hits:
         print(f"{hit.path}\n    {hit.snippet}")
+
+
+def _rules_config(ctx: typer.Context) -> rules.SyncConfig:
+    path = ctx.obj.rules_config
+    if not path.exists():
+        print(f"ERROR [no_rules_config]\n{path} not found. Set AOK_RULES_CONFIG.", file=sys.stderr)
+        raise typer.Exit(EXIT_DENIED)
+    return rules.load_config(path)
+
+
+@rules_app.command("sync")
+def rules_sync(ctx: typer.Context) -> None:
+    """Write the rules source into every agent file."""
+    config = _rules_config(ctx)
+    changed = rules.sync(config, Path.cwd())
+    for target in changed:
+        print(f"updated {target}")
+    print(f"{len(config.targets)} targets in sync with {config.source}")
+
+
+@rules_app.command("check")
+def rules_check(ctx: typer.Context) -> None:
+    """Fail when an agent file drifted from the rules source. For CI."""
+    config = _rules_config(ctx)
+    drifted = [state for state in rules.check(config, Path.cwd()) if not state.in_sync]
+    for state in drifted:
+        print(f"DRIFT {state.path}: {state.problem}", file=sys.stderr)
+    if drifted:
+        print(f"Edit {config.source} only, then run: aok rules sync", file=sys.stderr)
+        raise typer.Exit(1)
+    print(f"{len(config.targets)} targets in sync with {config.source}")

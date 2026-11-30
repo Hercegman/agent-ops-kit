@@ -14,6 +14,7 @@ test-int:
 lint:
 	uv run ruff check .
 	uv run ruff format --check .
+	uv run aok rules check
 
 fmt:
 	uv run ruff check --fix .

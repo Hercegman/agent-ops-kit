@@ -1,0 +1,6 @@
+# One rules source, many agent files. `aok rules sync` writes the source into
+# a managed block in every target. `aok rules check` fails when one drifted.
+source: rules/RULES.md
+targets:
+  - examples/workspace/CLAUDE.md    # Claude Code
+  - examples/workspace/AGENTS.md    # opencode, Codex and others
