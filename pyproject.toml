@@ -21,7 +21,6 @@ aok-mcp = "agent_ops_kit.mcp_server.__main__:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
-    "pytest-asyncio>=0.24",
     "ruff>=0.8",
 ]
 
@@ -41,6 +40,5 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-asyncio_mode = "auto"
 markers = ["integration: needs the mock HTTP tracker server"]
 addopts = "-m 'not integration'"

@@ -1,0 +1,151 @@
+"""The aok command. A thin layer over the same Service the MCP server uses."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from ..core.models import Ticket, TicketDraft
+from ..service import AokError, PolicyDenied, Proposal, Service, build_service
+from ..settings import Settings
+
+app = typer.Typer(
+    no_args_is_help=True, help="Policy-enforced tracker access for agents and humans."
+)
+ticket_app = typer.Typer(no_args_is_help=True, help="Read and create tickets.")
+comment_app = typer.Typer(no_args_is_help=True, help="Comment on tickets.")
+app.add_typer(ticket_app, name="ticket")
+app.add_typer(comment_app, name="comment")
+
+EXIT_DENIED = 2
+
+
+@app.callback()
+def main(
+    ctx: typer.Context,
+    policy: Annotated[
+        Path | None, typer.Option("--policy", help="Policy YAML. Default: AOK_POLICY_FILE.")
+    ] = None,
+) -> None:
+    settings = Settings()
+    if policy:
+        settings.policy_file = policy
+    ctx.obj = settings
+
+
+def _service(ctx: typer.Context) -> Service:
+    try:
+        return build_service(ctx.obj)
+    except AokError as exc:
+        _fail(exc)
+
+
+def _fail(exc: AokError) -> None:
+    label = "DENIED" if isinstance(exc, PolicyDenied) else "ERROR"
+    print(f"{label} [{exc.code}]\n{exc.reason}", file=sys.stderr)
+    raise typer.Exit(EXIT_DENIED)
+
+
+def _show_proposal(proposal: Proposal, commit_command: str) -> None:
+    print(proposal.preview)
+    print(f"token: {proposal.token}")
+    print(f"expires: {proposal.expires_at.isoformat(timespec='seconds')}")
+    print(f"commit with: {commit_command} --token {proposal.token}")
+
+
+def _show_ticket(ticket: Ticket) -> None:
+    print(f"{ticket.key}  [{ticket.status}]  {ticket.summary}")
+
+
+@ticket_app.command("propose")
+def ticket_propose(
+    ctx: typer.Context,
+    project: Annotated[str, typer.Option(help="Project key, for example OPS.")],
+    title: Annotated[str, typer.Option(help="Short title without the project prefix.")],
+    context: Annotated[str, typer.Option(help="Why the work is needed.")],
+    scope: Annotated[str, typer.Option(help="What is in and out of scope.")],
+    dod: Annotated[list[str], typer.Option(help="Definition of done item. Repeat it.")],
+) -> None:
+    """Step 1: lint the ticket, print the preview and a confirmation token."""
+    draft = TicketDraft(project=project, title=title, context=context, scope=scope, dod=dod)
+    try:
+        proposal = _service(ctx).propose_ticket(draft)
+    except AokError as exc:
+        _fail(exc)
+    _show_proposal(proposal, "aok ticket create")
+
+
+@ticket_app.command("create")
+def ticket_create(
+    ctx: typer.Context,
+    token: Annotated[str, typer.Option(help="Token from 'aok ticket propose'.")],
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Render, call nothing.")] = False,
+) -> None:
+    """Step 2: create the proposed ticket. The policy is checked again."""
+    try:
+        result = _service(ctx).create_ticket(token, dry_run=dry_run)
+    except AokError as exc:
+        _fail(exc)
+    if result.dry_run:
+        print(result.preview)
+        print("dry run: nothing was created, the token is still valid")
+        return
+    print(f"created {result.ticket.key}: {result.ticket.summary}")
+
+
+@ticket_app.command("get")
+def ticket_get(ctx: typer.Context, key: str) -> None:
+    """Show one ticket with its comments."""
+    try:
+        ticket = _service(ctx).get_ticket(key)
+    except AokError as exc:
+        _fail(exc)
+    _show_ticket(ticket)
+    print()
+    print(ticket.description)
+    for comment in ticket.comments:
+        print(f"\n[{comment.created.isoformat(timespec='seconds')}] {comment.author}:")
+        print(comment.body)
+
+
+@ticket_app.command("list")
+def ticket_list(
+    ctx: typer.Context,
+    project: Annotated[str | None, typer.Option(help="Project key.")] = None,
+    text: Annotated[str | None, typer.Option(help="Words in summary or description.")] = None,
+    status: Annotated[str | None, typer.Option(help="Exact status name.")] = None,
+) -> None:
+    """Search tickets."""
+    for ticket in _service(ctx).search_tickets(project=project, text=text, status=status):
+        _show_ticket(ticket)
+
+
+@comment_app.command("propose")
+def comment_propose(ctx: typer.Context, key: str, text: str) -> None:
+    """Step 1: check the comment against the policy, print preview and token."""
+    try:
+        proposal = _service(ctx).propose_comment(key, text)
+    except AokError as exc:
+        _fail(exc)
+    _show_proposal(proposal, "aok comment add")
+
+
+@comment_app.command("add")
+def comment_add(
+    ctx: typer.Context,
+    token: Annotated[str, typer.Option(help="Token from 'aok comment propose'.")],
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Render, call nothing.")] = False,
+) -> None:
+    """Step 2: post the proposed comment."""
+    try:
+        result = _service(ctx).add_comment(token, dry_run=dry_run)
+    except AokError as exc:
+        _fail(exc)
+    if result.dry_run:
+        print(result.preview)
+        print("dry run: nothing was posted, the token is still valid")
+        return
+    print(f"comment {result.comment.id} added")

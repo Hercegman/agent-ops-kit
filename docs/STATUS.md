@@ -4,8 +4,8 @@ Read this first on any machine. Update it at the end of every work session.
 
 ## Now
 
-- Phase: 0 done. Next is Phase 1 (core, policy, fake tracker).
-- Next step: domain models, policy YAML and `decide()`, fake tracker, CLI.
+- Phase: 0 and 1 done. Next is Phase 2 (MCP server).
+- Next step: MCP tools with the two-step token, elicitation, audit log.
 
 ## Open decisions
 
@@ -24,3 +24,10 @@ Read this first on any machine. Update it at the end of every work session.
   transport options go to `run()`, tests use `mcp.Client(server)`.
 
 - Wrote `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `CLAUDE.md`.
+- Phase 1: domain models, policy YAML and `decide()`, ticket linter,
+  markdown and ADF renderer, fake tracker, SQLite token store, service
+  layer, `aok` CLI (`ticket propose|create|get|list`, `comment propose|add`,
+  `--dry-run`). 59 unit tests, one per policy rule.
+- Design choice: `decide()` is pure. The service calls it at propose time
+  and again at commit time, so a tightened policy or the rate limit still
+  stops a write that was already previewed.

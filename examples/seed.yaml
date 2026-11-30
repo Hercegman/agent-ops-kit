@@ -1,0 +1,27 @@
+# Synthetic tickets for the fake tracker. Kestrel Cycles is fictional.
+tickets:
+  - key: OPS-103
+    summary: "OPS: Stock sync drift between warehouse and webshop"
+    description: "Sync cron stopped after a stale lock file. See the Warehouse hub."
+    status: Done
+    reporter: mira
+  - key: OPS-104
+    summary: "OPS: Checkout 502 after deploy"
+    description: "shop-web-2 started before migrations finished."
+    status: Done
+    reporter: mira
+  - key: OPS-105
+    summary: "OPS: Add alert for the image resize job"
+    description: "The resize job fails silently. Needs a failure alert."
+    status: Open
+    reporter: jonas
+  - key: SHOP-12
+    summary: "SHOP: Checkout p95 latency creeps up during sales"
+    description: "Backlog item owned by the webshop team."
+    status: Open
+    reporter: jonas
+  - key: CUST-EU-12
+    summary: "Order arrived with the wrong frame size"
+    description: "Customer desk ticket. Replies here go to the customer."
+    status: Waiting for support
+    reporter: customer

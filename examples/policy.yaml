@@ -1,0 +1,21 @@
+# Sample policy for the fictional company Kestrel Cycles.
+# Anything not listed here is denied.
+tracker:
+  write_projects: [OPS]              # tickets may be created only here
+  comment_projects: [OPS]            # comments only here
+  deny_comment_projects: ["CUST-*"]  # never, even if asked
+  summary_prefix: required           # "<project>: <title>"
+  required_sections: [Context, Scope]
+  dod_items: {min: 2, max: 5}
+  max_title_chars: 80
+  max_creates_per_hour: 10
+writes:
+  mode: confirm                      # confirm | allow | dry_run
+worklog:
+  round_to_minutes: 1
+  max_open_chunk_hours: 4
+vault:
+  writable_dirs: ["*/", "Daily/"]
+  forbidden_patterns: ["\\b\\d{1,3}(\\.\\d{1,3}){3}\\b"]  # no IPs in notes
+text:
+  forbid_chars: ["\u2014", "\u2013"]  # em dash and en dash
