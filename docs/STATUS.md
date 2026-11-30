@@ -4,9 +4,8 @@ Read this first on any machine. Update it at the end of every work session.
 
 ## Now
 
-- Phase: 0 to 3 done. Next is Phase 4 (rules sync and hooks).
-- Next step: `rules/RULES.md`, `aok rules sync` and `check`, example Claude
-  Code hooks.
+- Phase: 0 to 4 done. Next is Phase 5 (evals).
+- Next step: scenario format, runner, deterministic trace checks, report.
 - The repo is still private. After Phase 2 it can go public with the
   "work in progress" note that the README already has. Roko decides.
 
@@ -27,6 +26,17 @@ Read this first on any machine. Update it at the end of every work session.
 - opencode config in the README follows the opencode docs, not tested.
 - Streamable HTTP has no authentication. It binds to localhost by default.
 - `search_tickets` is substring match on the fake tracker only.
+
+## Phase 4 verification (2026-11-30)
+
+- `make lint` runs `aok rules check`, so CI fails when an agent file drifted.
+  Tests cover: source edit updates both targets, hand edit inside the block
+  is drift, text outside the block is kept.
+- Hooks, real Claude Code 2.1.332 with `--settings examples/hooks/settings.json`:
+  asked to run `curl` against `tracker.kestrel.example`. Result: `PreToolUse:Bash
+  hook error: Direct access to the tracker API ... is blocked`, the command
+  did not run. A timer started before the session was stopped by the Stop
+  hook.
 
 ## Phase 3 verification (2026-11-30)
 
@@ -124,3 +134,12 @@ Audit log, `audit/audit.jsonl` (timestamps, hashes and the reason cut):
   `aok worklog` and `aok vault` commands. 110 tests.
 - Design choice: a stale timer chunk is never logged. The agent is told to
   ask the user for the real time instead of posting a 9 hour entry.
+- Phase 4: `rules/RULES.md`, `aok rules sync` and `aok rules check` (managed
+  block between markers, text outside is kept), sample agent files in
+  `examples/workspace/`, `aok hook guard-bash` and `aok worklog stop --quiet`
+  with example Claude Code hook settings. 129 tests.
+- Design choice: the rules sync targets are sample agent files, not this
+  repo's own `CLAUDE.md`. That file holds rules for building the kit, the
+  synced rules are for agents using it.
+- Design choice: a guard that fails exits 2 and blocks. A broken guard must
+  not look like an allow.

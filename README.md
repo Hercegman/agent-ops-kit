@@ -3,8 +3,8 @@
 Guardrails, memory and evals for coding agents doing operations work.
 
 Status: **work in progress.** The policy engine, the fake tracker, the `aok`
-CLI and the MCP server with ticket, worklog and vault tools work and are
-tested. Rules sync and evals are next. See [docs/STATUS.md](docs/STATUS.md).
+CLI, the MCP server with ticket, worklog and vault tools, rules sync and
+the example hooks work and are tested. Evals are next. See [docs/STATUS.md](docs/STATUS.md).
 
 ## The problem
 
@@ -126,6 +126,16 @@ make mcp-http        # http://127.0.0.1:8765/mcp, host and port from AOK_HTTP_*
 
 The vault is the agent's memory: it reads the project hub before acting and
 writes one case note after. See [examples/vault](examples/vault).
+
+## One rules source, hooks
+
+- [rules/RULES.md](rules/RULES.md) is the only rules file a human edits.
+  `aok rules sync` writes it into a managed block of every agent file listed
+  in [rules/sync.yaml](rules/sync.yaml) (`CLAUDE.md`, `AGENTS.md`).
+  `aok rules check` fails CI when one of them drifted.
+- [examples/hooks](examples/hooks): a Claude Code `PreToolUse` hook that
+  blocks direct shell access to the tracker API, and a `Stop` hook that
+  closes a forgotten timer.
 
 ## Policy
 

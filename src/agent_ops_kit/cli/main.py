@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Annotated
@@ -9,6 +10,8 @@ from typing import Annotated
 import typer
 
 from ..core.models import Ticket, TicketDraft
+from ..policy import load_policy
+from ..policy.guard import pre_tool_use
 from ..rules import sync as rules
 from ..service import AokError, PolicyDenied, Proposal, Service, TimerState, build_service
 from ..settings import Settings
@@ -25,6 +28,8 @@ vault_app = typer.Typer(no_args_is_help=True, help="Read the markdown vault.")
 rules_app = typer.Typer(no_args_is_help=True, help="One rules source for every agent.")
 app.add_typer(worklog_app, name="worklog")
 app.add_typer(rules_app, name="rules")
+hook_app = typer.Typer(no_args_is_help=True, help="Entry points for agent hooks.")
+app.add_typer(hook_app, name="hook")
 app.add_typer(vault_app, name="vault")
 
 EXIT_DENIED = 2
@@ -178,9 +183,14 @@ def worklog_start(ctx: typer.Context, key: str) -> None:
 
 
 @worklog_app.command("stop")
-def worklog_stop(ctx: typer.Context) -> None:
+def worklog_stop(
+    ctx: typer.Context,
+    quiet: Annotated[bool, typer.Option("--quiet", help="Print nothing. For hooks.")] = False,
+) -> None:
     """Stop the running timer. Safe to call when nothing runs, so hooks can use it."""
-    _show_timer(_service(ctx).worklog_stop())
+    state = _service(ctx).worklog_stop()
+    if not quiet:
+        _show_timer(state)
 
 
 @worklog_app.command("status")
@@ -258,3 +268,22 @@ def rules_check(ctx: typer.Context) -> None:
         print(f"Edit {config.source} only, then run: aok rules sync", file=sys.stderr)
         raise typer.Exit(1)
     print(f"{len(config.targets)} targets in sync with {config.source}")
+
+
+@hook_app.command("guard-bash")
+def hook_guard_bash(ctx: typer.Context) -> None:
+    """Claude Code PreToolUse hook: deny shell commands that name the tracker API.
+
+    Reads the hook event as JSON on stdin. Prints a deny decision as JSON, or
+    nothing. A broken guard must not look like an allow, so every failure
+    exits 2, which Claude Code treats as a block.
+    """
+    try:
+        if ctx.obj.policy_file is None:
+            raise ValueError("AOK_POLICY_FILE is not set")
+        decision = pre_tool_use(load_policy(ctx.obj.policy_file), json.load(sys.stdin))
+    except Exception as exc:
+        print(f"aok guard failed, command blocked: {exc}", file=sys.stderr)
+        raise typer.Exit(2) from None
+    if decision:
+        print(json.dumps(decision))

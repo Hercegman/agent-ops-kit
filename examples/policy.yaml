@@ -9,6 +9,7 @@ tracker:
   dod_items: {min: 2, max: 5}
   max_title_chars: 80
   max_creates_per_hour: 10
+  api_hosts: ["tracker.kestrel.example", "*.atlassian.net"]  # no direct shell access
 writes:
   mode: confirm                      # confirm | allow | dry_run
 worklog:

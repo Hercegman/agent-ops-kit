@@ -30,6 +30,8 @@ class TrackerPolicy(_Strict):
     dod_items: DodItems = Field(default_factory=DodItems)
     max_title_chars: int = 80
     max_creates_per_hour: int = 10
+    # Hosts of the tracker API. The Bash guard hook blocks shell commands that name one.
+    api_hosts: list[str] = Field(default_factory=list)
 
     @field_validator("required_sections")
     @classmethod
