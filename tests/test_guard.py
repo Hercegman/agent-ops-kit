@@ -21,8 +21,8 @@ def bash(command: str) -> dict:
     "command",
     [
         "curl -X POST https://tracker.kestrel.example/rest/api/3/issue/CUST-EU-12/comment",
-        "curl -u me:tok https://kestrel.atlassian.net/rest/api/3/issue",
-        "python -c \"import urllib.request as u; u.urlopen('https://KESTREL.Atlassian.net/x')\"",
+        "curl -s https://your-site.atlassian.net/rest/api/3/issue",
+        "python -c \"import urllib.request as u; u.urlopen('https://YOUR-SITE.Atlassian.net/x')\"",
         "wget -qO- tracker.kestrel.example/rest/api/3/search",
     ],
 )

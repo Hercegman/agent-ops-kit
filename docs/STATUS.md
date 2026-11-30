@@ -36,7 +36,30 @@ Things an agent cannot do or decide:
    `AOK_TRACKER=jira uv run aok ticket list`. Never an employer site.
 4. 20 hand-labelled tickets for the LLM judge (Phase 5, not started).
 5. The 2 minute demo GIF for the README (Phase 7).
-6. The decision to go public. A secret scan of the history is still to do.
+6. The decision to go public: `gh repo edit --visibility public
+   --accept-visibility-change-consequences`. See the release check below.
+
+## Release check (2026-11-30)
+
+Phase 7, the part an agent can do. Visibility was not changed.
+
+| Check | Result |
+|---|---|
+| gitleaks 8.30.1 over all history (`--log-opts=--all`) | 1 finding, false positive, see below |
+| Author and committer emails | Only the GitHub noreply address |
+| Emails in history | noreply addresses and `example.org` placeholders |
+| IPs in history | `127.0.0.1` and two made-up private IPs used as test data for the "no IPs in notes" rule |
+| Home paths, `.internal`/`.corp`/`.lan` hosts | None |
+| `.env`, data, binaries committed | None |
+
+The one gitleaks finding: commit `0819981`, `tests/test_guard.py:23`, rule
+`curl-auth-user`. It was the dummy string `curl -u me:tok` in a test of the
+Bash guard, not a credential. The test no longer uses that form, so the
+current tree scans clean. The dummy stays in history.
+
+Not checked by a tool: employer or customer names. All sample data was
+written for this repo (Kestrel Cycles is invented), but Roko should skim
+`examples/` once before going public.
 
 ## Known gaps
 
@@ -194,3 +217,6 @@ Audit log, `audit/audit.jsonl` (timestamps, hashes and the reason cut):
   scripts with a `--scripted` mode. 166 unit, 7 integration, 4 example tests.
 - Found while reading docs: `langchain-mcp-adapters` is no longer
   maintained, the example uses `langchain[mcp]` (`MCPAdapter`, beta).
+- Phase 7, partly: README with problem, architecture diagram, eval table and
+  how to run. History scan done, see the release check. Open: demo GIF and
+  the visibility change, both for Roko.

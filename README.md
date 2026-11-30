@@ -25,6 +25,33 @@ agent-ops-kit puts a policy between the agent and the tracker:
 - **Audit log.** One JSON line per call: actor, tool, target, decision, rule,
   result. Arguments are hashed, not stored.
 
+## How it fits together
+
+```
+  Claude Code      opencode      LangGraph agent    Google ADK agent
+       \               |               |                 /
+        \______________|_______________|________________/
+                               |  MCP (stdio, Streamable HTTP)
+                               v
+   +------------------------ aok MCP server ------------------------+
+   |  tools: tickets, worklog, vault          resources: vault hubs |
+   |                                                                |
+   |   policy engine  ->  audit log (JSONL)  ->  OTel spans          |
+   +-------+---------------------+-----------------------+---------+
+           |                     |                       |
+           v                     v                       v
+   Tracker adapter         Worklog store            Vault (markdown)
+   - fake (local file)     - SQLite, active time    - hub notes
+   - Jira Cloud REST       - one entry per task     - case notes
+
+   aok CLI: same service layer, same policy, for humans and scripts
+   aok rules sync: RULES.md -> CLAUDE.md, AGENTS.md
+```
+
+The MCP server and the CLI call one service layer. It is the only code
+that holds a tracker adapter, and it asks the policy engine before every
+write, at propose time and again at commit time.
+
 ## Quick start
 
 Needs [uv](https://docs.astral.sh/uv/). No account, no API key: the tracker
